@@ -1,0 +1,55 @@
+{
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json",
+    "edition": "enterprise",
+    "database": "birthday-db",
+    "location": "asia-south1"
+  },
+  "auth": {
+    "providers": {
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "Birthday Surprise",
+        "supportEmail": "makoderakhi@gmail.com",
+        "authorizedRedirectUris": [
+          "https://birthday-surprise-itsme.firebaseapp.com/__/auth/handler",
+          "https://birthday-surprise-itsme.web.app/__/auth/handler",
+          "http://localhost:8000"
+        ]
+      }
+    }
+  },
+  "hosting": {
+    "public": ".",
+    "ignore": [
+      "firebase.json",
+      ".firebaserc",
+      "firestore.rules",
+      "firestore.indexes.json",
+      "firebase-debug.log",
+      "*.log",
+      "scripts/**",
+      "**/*.md",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "/configs",
+        "destination": "/configs/index.html"
+      },
+      {
+        "source": "/configs/",
+        "destination": "/configs/index.html"
+      },
+      {
+        "source": "/configs/**",
+        "destination": "/configs/index.html"
+      },
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ]
+  }
+}

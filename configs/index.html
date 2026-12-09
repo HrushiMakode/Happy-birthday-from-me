@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Birthday Configs</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/configs/configs.css" />
+    <script defer src="/photos-manifest.js"></script>
+    <script defer src="/config.js"></script>
+    <script type="module" src="/configs/configs-app.js"></script>
+  </head>
+  <body>
+    <section id="auth-gate" class="auth-gate">
+      <div class="auth-card">
+        <p class="eyebrow">Protected Config Studio</p>
+        <h1 class="page-title">Sign In Required</h1>
+        <p id="auth-gate-msg" class="card-sub">
+          Only authorized editors can view or update birthday configs.
+        </p>
+        <div class="auth-actions">
+          <button id="btn-gate-signin" class="btn btn--primary" type="button">
+            Sign in with Google
+          </button>
+          <a class="btn btn--ghost" href="/">Back to Home</a>
+        </div>
+      </div>
+    </section>
+
+    <div id="studio-shell" hidden>
+      <header class="topbar">
+        <div class="topbar-inner">
+          <div class="topbar-title-wrap">
+            <p id="route-eyebrow" class="eyebrow">Protected Config Studio</p>
+            <h1 id="page-title" class="page-title">All Configs</h1>
+          </div>
+
+          <div class="topbar-actions">
+            <span id="auth-user" class="count-badge">Checking auth...</span>
+            <button id="btn-signout" class="btn btn--ghost btn--sm" type="button">Sign out</button>
+
+            <a id="btn-back-list" class="btn btn--ghost" href="/configs" hidden>
+              &#8592; All Configs
+            </a>
+            <span id="db-badge" class="status-pill" hidden>Loading...</span>
+            <a id="preview-link" class="btn btn--ghost" href="/" hidden>Open Wish &#8599;</a>
+            <button id="btn-reset" class="btn btn--ghost" type="button" hidden>Reset Default</button>
+            <button id="btn-delete-edit" class="btn btn--danger" type="button" hidden>Delete</button>
+            <button id="btn-save" class="btn btn--primary" type="button" hidden>
+              Save to Firestore
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main class="container">
+        <p id="toast" class="toast" hidden></p>
+
+        <!-- LIST VIEW: /configs -->
+        <section id="configs-list-view" class="list-view" hidden>
+          <section class="card">
+            <div class="card-head card-head--row">
+              <div>
+                <h2 class="card-title">Create New Config</h2>
+                <p class="card-sub">
+                  Starts with a generated short ID (or enter any custom slug for <code>/{id}</code>).
+                </p>
+              </div>
+              <button id="btn-refresh-list" class="btn btn--ghost btn--sm" type="button">
+                Refresh
+              </button>
+            </div>
+
+            <form id="create-config-form" class="inline-row">
+              <input
+                id="new-config-id"
+                class="input input--mono new-config-input"
+                type="text"
+                placeholder="e.g. b7m4k9 or riya"
+                pattern="[A-Za-z0-9_-]{1,64}"
+                required
+              />
+              <button id="btn-regen-id" class="btn btn--ghost btn--sm" type="button" title="Generate random ID">
+                &#8635; Random
+              </button>
+              <button class="btn btn--primary" type="submit">Create &amp; Edit &#8594;</button>
+            </form>
+
+            <div class="defaults-row">
+              <span class="field-label">Default templates:</span>
+              <div id="default-shortcuts" class="inline-row"></div>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-head card-head--row">
+              <div>
+                <h2 class="card-title">Saved Configs in Firestore</h2>
+                <p class="card-sub">Select any config to customize, rename, share, or delete.</p>
+              </div>
+              <span id="configs-count" class="count-badge">0 configs</span>
+            </div>
+
+            <div id="configs-grid" class="configs-grid"></div>
+          </section>
+        </section>
+
+        <!-- EDITOR VIEW: /configs/{id} -->
+        <div id="configs-edit-view" class="edit-view" hidden>
+          <section class="card" aria-labelledby="sec-id">
+            <div class="card-head card-head--row">
+              <div>
+                <h2 id="sec-id" class="card-title">Config URL &amp; Rename</h2>
+                <p class="card-sub">
+                  Public wish opens at <code id="wish-url-preview">/id</code>. Rename to move this config and its uploaded photos to a new ID.
+                </p>
+              </div>
+            </div>
+
+            <form id="rename-form" class="inline-row">
+              <input
+                id="rename-id-input"
+                class="input input--mono new-config-input"
+                type="text"
+                pattern="[A-Za-z0-9_-]{1,64}"
+                required
+              />
+              <button id="btn-rename-id" class="btn btn--ghost" type="submit">Rename ID</button>
+            </form>
+          </section>
+
+          <section class="card" aria-labelledby="sec-person">
+            <div class="card-head">
+              <h2 id="sec-person" class="card-title">1. Person &amp; Messages</h2>
+              <p class="card-sub">
+                Customize the greeting, photo folder, wishes, and personal note for this ID.
+              </p>
+            </div>
+
+            <div class="grid-2">
+              <label class="field">
+                <span class="field-label">Default Photo Folder (<code>username</code>)</span>
+                <select id="person-username" class="input"></select>
+              </label>
+
+              <label class="field">
+                <span class="field-label">Recipient Name (<code>name</code>)</span>
+                <input id="person-name" class="input" type="text" placeholder="e.g. Kritee" />
+              </label>
+
+              <label class="field">
+                <span class="field-label">Headline (<code>headline</code>)</span>
+                <input id="person-headline" class="input" type="text" placeholder="Happy Birthday" />
+              </label>
+
+              <label class="field">
+                <span class="field-label">Eyebrow Label (<code>eyebrow</code>)</span>
+                <input
+                  id="person-eyebrow"
+                  class="input"
+                  type="text"
+                  placeholder="A Little Surprise For You"
+                />
+              </label>
+            </div>
+
+            <label class="field">
+              <span class="field-label">Birthday Wishes (<code>wishes</code>)</span>
+              <textarea id="person-wishes" class="input textarea" rows="2"></textarea>
+            </label>
+
+            <label class="field">
+              <span class="field-label">Personal Message (<code>personalMessage</code>)</span>
+              <textarea id="person-message" class="input textarea" rows="3"></textarea>
+            </label>
+
+            <label class="field field--half">
+              <span class="field-label">Sign-off (<code>from</code>)</span>
+              <input id="person-from" class="input" type="text" placeholder="— With love" />
+            </label>
+          </section>
+
+          <section class="card" aria-labelledby="sec-photos">
+            <div class="card-head card-head--row">
+              <div>
+                <h2 id="sec-photos" class="card-title">2. Photo Chapters</h2>
+                <p id="photos-subtitle" class="card-sub">
+                  Upload custom photos or customize folder photos, order, captions, and gradient colors.
+                </p>
+              </div>
+              <div class="inline-row">
+                <span id="photo-count" class="count-badge">0 photos</span>
+                <button id="btn-upload-photos" class="btn btn--primary btn--sm" type="button">
+                  + Upload Photos
+                </button>
+                <button id="btn-clear-photos" class="btn btn--ghost btn--sm" type="button">
+                  Clear All
+                </button>
+                <input id="file-upload" type="file" accept="image/*" multiple hidden />
+                <input id="file-swap-upload" type="file" accept="image/*" hidden />
+              </div>
+            </div>
+
+            <div id="photos-list" class="photos-list"></div>
+          </section>
+
+          <section class="card" aria-labelledby="sec-celebration">
+            <div class="card-head">
+              <h2 id="sec-celebration" class="card-title">
+                3. Music, Balloons, Confetti, Hearts &amp; Sprites
+              </h2>
+              <p class="card-sub">
+                Ordered tracks from <code>user-data/music/</code> and celebration effects.
+              </p>
+            </div>
+
+            <div class="grid-3">
+              <label class="toggle-field">
+                <input id="opt-music-enabled" type="checkbox" />
+                <span>Enable birthday music player</span>
+              </label>
+
+              <label class="toggle-field">
+                <input id="opt-balloons" type="checkbox" />
+                <span>Show floating top balloons</span>
+              </label>
+
+              <label class="toggle-field">
+                <input id="opt-confetti" type="checkbox" />
+                <span>Pop balloons &amp; confetti on change</span>
+              </label>
+
+              <label class="toggle-field">
+                <input id="opt-hearts" type="checkbox" />
+                <span>Cute falling hearts over portrait</span>
+              </label>
+
+              <label class="toggle-field">
+                <input id="opt-pandas-enabled" type="checkbox" />
+                <span>Show roaming sprites (Pandas / Butterflies)</span>
+              </label>
+
+              <label class="toggle-field">
+                <input id="opt-cloth-enabled" type="checkbox" />
+                <span>Enable cloth pinch animation on portrait</span>
+              </label>
+            </div>
+
+            <div class="grid-4">
+              <label class="field">
+                <span class="field-label">Starting Song (plays sequentially)</span>
+                <select id="opt-music-start" class="input"></select>
+              </label>
+
+              <label class="field">
+                <span class="field-label">Song Clip Length (sec, 0 = full)</span>
+                <input id="opt-music-clip" class="input" type="number" min="0" max="600" step="1" />
+              </label>
+
+              <label class="field">
+                <span class="field-label">Sprite Sheet Theme</span>
+                <select id="opt-pandas-preset" class="input">
+                  <option value="both">Both Together (Panda + Butterfly)</option>
+                  <option value="dancing_panda">Dancing Panda Only</option>
+                  <option value="purple_butterfly">Purple Butterfly Only</option>
+                </select>
+              </label>
+
+              <label class="field">
+                <span class="field-label">Sprite Count</span>
+                <input id="opt-pandas-count" class="input" type="number" min="1" max="12" step="1" />
+              </label>
+
+              <label class="field">
+                <span class="field-label">Animation Speed (FPS)</span>
+                <input id="opt-pandas-fps" class="input" type="number" min="4" max="30" step="1" />
+              </label>
+
+              <label class="field">
+                <span class="field-label">Base Figure Size (px, scales by screen)</span>
+                <input id="opt-pandas-size" class="input" type="number" min="40" max="200" step="4" />
+              </label>
+
+              <label class="field">
+                <span class="field-label">Roam Speed (px/s)</span>
+                <input id="opt-pandas-speed" class="input" type="number" min="0" max="220" step="5" />
+              </label>
+
+              <label class="field">
+                <span class="field-label">Cloth Stiffness (0.05–0.6)</span>
+                <input
+                  id="opt-cloth-stiffness"
+                  class="input"
+                  type="number"
+                  min="0.05"
+                  max="0.6"
+                  step="0.02"
+                />
+              </label>
+            </div>
+          </section>
+
+          <section class="card" aria-labelledby="sec-behavior">
+            <div class="card-head">
+              <h2 id="sec-behavior" class="card-title">4. Behavior, Reveal &amp; ASCII Tuning</h2>
+              <p class="card-sub">
+                Configure ASCII-to-normal photo timing, morph transitions, and ASCII shading.
+              </p>
+            </div>
+
+            <div class="grid-2">
+              <label class="toggle-field">
+                <input id="opt-reveal-enabled" type="checkbox" />
+                <span>Convert ASCII portrait to normal photo automatically</span>
+              </label>
+
+              <label class="toggle-field">
+                <input id="opt-autoplay" type="checkbox" />
+                <span>Auto-advance chapters on load</span>
+              </label>
+            </div>
+
+            <div class="grid-4">
+              <label class="field">
+                <span class="field-label">Reveal Delay (ms)</span>
+                <input
+                  id="opt-reveal-delay"
+                  class="input"
+                  type="number"
+                  min="0"
+                  max="30000"
+                  step="250"
+                />
+              </label>
+
+              <label class="field">
+                <span class="field-label">Photo Crossfade (ms)</span>
+                <input
+                  id="opt-reveal-fade"
+                  class="input"
+                  type="number"
+                  min="0"
+                  max="10000"
+                  step="50"
+                />
+              </label>
+
+              <label class="field">
+                <span class="field-label">Autoplay Interval (ms)</span>
+                <input id="opt-autoplay-ms" class="input" type="number" min="1500" step="250" />
+              </label>
+
+              <label class="field">
+                <span class="field-label">Morph Duration (ms)</span>
+                <input id="opt-morph-ms" class="input" type="number" min="300" step="50" />
+              </label>
+
+              <label class="field">
+                <span class="field-label">Morph Swirl (px)</span>
+                <input
+                  id="opt-morph-swirl"
+                  class="input"
+                  type="number"
+                  min="0"
+                  max="120"
+                  step="2"
+                />
+              </label>
+
+              <label class="field">
+                <span class="field-label">ASCII Brightness</span>
+                <input
+                  id="opt-brightness"
+                  class="input"
+                  type="number"
+                  min="0.5"
+                  max="2"
+                  step="0.02"
+                />
+              </label>
+
+              <label class="field">
+                <span class="field-label">ASCII Contrast</span>
+                <input
+                  id="opt-contrast"
+                  class="input"
+                  type="number"
+                  min="0.5"
+                  max="2.5"
+                  step="0.05"
+                />
+              </label>
+
+              <label class="field">
+                <span class="field-label">Gradient Tint Strength</span>
+                <input
+                  id="opt-tint-strength"
+                  class="input"
+                  type="number"
+                  min="0"
+                  max="1"
+                  step="0.02"
+                />
+              </label>
+
+              <label class="field">
+                <span class="field-label">Glow Alpha</span>
+                <input id="opt-glow" class="input" type="number" min="0" max="1" step="0.02" />
+              </label>
+            </div>
+
+            <label class="field">
+              <span class="field-label">ASCII Charset (darkest to brightest)</span>
+              <input id="opt-charset" class="input input--mono" type="text" />
+            </label>
+          </section>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>

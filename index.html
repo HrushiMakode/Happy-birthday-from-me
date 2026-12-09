@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Happy Birthday</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@300;400;500&family=JetBrains+Mono:wght@400;500;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/viewer/viewer.css" />
+    <script defer src="/photos-manifest.js"></script>
+    <script defer src="/config.js"></script>
+    <script defer src="/src/viewer/ascii-renderer.js"></script>
+    <script type="module" src="/src/viewer/app.js"></script>
+  </head>
+  <body>
+    <div id="intro-overlay" class="intro-overlay" role="dialog" aria-modal="true" aria-label="Open birthday surprise">
+      <div class="intro-glow" aria-hidden="true"></div>
+      <div class="intro-card">
+        <p id="intro-eyebrow" class="eyebrow"></p>
+        <h2 id="intro-headline" class="intro-headline"></h2>
+        <button id="btn-open-surprise" class="intro-btn" type="button">
+          Open Surprise &#9834;
+        </button>
+      </div>
+    </div>
+
+    <canvas id="panda-canvas" class="panda-canvas" aria-hidden="true"></canvas>
+    <div id="balloon-bar" class="balloon-bar" aria-label="Celebration balloons"></div>
+    <div id="popper-bar" class="popper-bar" aria-label="Party poppers">
+      <button
+        id="popper-left"
+        class="popper popper--left"
+        type="button"
+        aria-label="Pop left party popper"
+        title="Pop confetti"
+      >
+        <svg viewBox="0 0 48 48" class="popper-svg" aria-hidden="true">
+          <defs>
+            <linearGradient id="popperGradL" x1="0%" y1="100%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#ffd6a5" />
+              <stop offset="55%" stop-color="#ffa6c1" />
+              <stop offset="100%" stop-color="#bdb2ff" />
+            </linearGradient>
+          </defs>
+          <polygon points="8,40 19,16 32,29" fill="url(#popperGradL)" stroke="rgba(255,255,255,0.35)" stroke-width="1.2" stroke-linejoin="round" />
+          <line x1="14" y1="27" x2="22" y2="35" stroke="rgba(255,255,255,0.45)" stroke-width="1.5" />
+          <line x1="17" y1="20" x2="28" y2="31" stroke="rgba(255,255,255,0.45)" stroke-width="1.5" />
+          <circle cx="32" cy="14" r="2" fill="#ffd6a5" />
+          <circle cx="38" cy="21" r="1.8" fill="#ffa6c1" />
+          <circle cx="25" cy="10" r="1.6" fill="#bdb2ff" />
+        </svg>
+      </button>
+      <button
+        id="popper-right"
+        class="popper popper--right"
+        type="button"
+        aria-label="Pop right party popper"
+        title="Pop confetti"
+      >
+        <svg viewBox="0 0 48 48" class="popper-svg" aria-hidden="true">
+          <defs>
+            <linearGradient id="popperGradR" x1="100%" y1="100%" x2="0%" y2="0%">
+              <stop offset="0%" stop-color="#ffd6a5" />
+              <stop offset="55%" stop-color="#ffa6c1" />
+              <stop offset="100%" stop-color="#bdb2ff" />
+            </linearGradient>
+          </defs>
+          <polygon points="40,40 29,16 16,29" fill="url(#popperGradR)" stroke="rgba(255,255,255,0.35)" stroke-width="1.2" stroke-linejoin="round" />
+          <line x1="34" y1="27" x2="26" y2="35" stroke="rgba(255,255,255,0.45)" stroke-width="1.5" />
+          <line x1="31" y1="20" x2="20" y2="31" stroke="rgba(255,255,255,0.45)" stroke-width="1.5" />
+          <circle cx="16" cy="14" r="2" fill="#ffd6a5" />
+          <circle cx="10" cy="21" r="1.8" fill="#ffa6c1" />
+          <circle cx="23" cy="10" r="1.6" fill="#bdb2ff" />
+        </svg>
+      </button>
+    </div>
+    <canvas id="confetti-canvas" class="confetti-canvas" aria-hidden="true"></canvas>
+
+    <main id="stage" class="stage" aria-live="polite">
+      <section id="message-block" class="message-block" aria-hidden="true">
+        <p id="copy-eyebrow" class="eyebrow"></p>
+        <h1 id="copy-headline" class="headline"></h1>
+        <p id="copy-wishes" class="wishes"></p>
+
+        <blockquote id="personal-note" class="personal-note">
+          <p id="copy-personal-message" class="personal-message"></p>
+          <footer id="copy-from" class="personal-from"></footer>
+        </blockquote>
+
+        <div id="chapter-panel" class="chapter-panel">
+          <div id="chapter-text" class="chapter-text">
+            <p id="chapter-label" class="chapter-label"></p>
+            <p id="chapter-caption" class="chapter-caption"></p>
+          </div>
+
+          <nav id="chapter-nav" class="chapter-nav" aria-label="Memory chapters">
+            <button
+              id="btn-prev"
+              class="nav-btn"
+              type="button"
+              aria-label="Previous memory"
+              title="Previous (←)"
+            >
+              &#8592;
+            </button>
+            <div id="chapter-dots" class="chapter-dots" role="tablist" aria-label="Choose memory"></div>
+            <button
+              id="btn-next"
+              class="nav-btn"
+              type="button"
+              aria-label="Next memory"
+              title="Next / Swap photo (→)"
+            >
+              &#8594;
+            </button>
+            <button
+              id="btn-auto"
+              class="nav-btn nav-btn--auto"
+              type="button"
+              aria-pressed="false"
+              title="Toggle autoplay"
+            >
+              Auto
+            </button>
+          </nav>
+
+          <div id="music-bar" class="music-bar" hidden>
+            <button
+              id="btn-music-toggle"
+              class="nav-btn nav-btn--music"
+              type="button"
+              aria-pressed="false"
+              title="Play or pause birthday music"
+            >
+              &#9834; Play
+            </button>
+            <span id="music-title" class="music-title"></span>
+            <button
+              id="btn-music-next"
+              class="nav-btn nav-btn--icon"
+              type="button"
+              aria-label="Next song"
+              title="Next song"
+            >
+              &#9197;
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="portrait-wrap" aria-label="ASCII Birthday Portrait">
+        <div class="ambient-glow" aria-hidden="true"></div>
+        <canvas
+          id="ascii-canvas"
+          role="img"
+          aria-label="Birthday portrait in ASCII gradient style"
+        ></canvas>
+        <canvas id="hearts-canvas" class="hearts-canvas" aria-hidden="true"></canvas>
+        <p id="status-note" class="status-note" hidden></p>
+      </section>
+    </main>
+  </body>
+</html>

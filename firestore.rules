@@ -1,0 +1,261 @@
+rules_version = '2';
+
+// ============================================================================
+// Assumed Data Model
+// ============================================================================
+//
+// Collection: configs
+// Document ID: {configId} matching ^[a-zA-Z0-9_-]{1,64}$
+// Access Pattern:
+//   - Public single-document get (visitors at /{id} load the birthday page)
+//   - Collection listing is restricted to verified allowlisted editors
+//     (powers the protected /configs dashboard)
+//   - Only verified Google-signed-in editors on the allowlist
+//     (makoderakhi@gmail.com, makodehrushikesh@gmail.com) can create or update
+//     a config (last-write-wins attribution via updatedByUid), subject to
+//     strict schema validation
+//   - Only verified allowlisted editors can delete configs (for deletion and
+//     config ID renaming)
+//
+// Fields:
+//   - id: string (required, must equal configId)
+//   - person: map (required)
+//       Allowed keys: name, username, headline, eyebrow, wishes,
+//                     personalMessage, from
+//       - name: string (optional, <= 160 chars)
+//       - username: string (optional, <= 160 chars)
+//       - headline: string (optional, <= 160 chars)
+//       - eyebrow: string (optional, <= 160 chars)
+//       - from: string (optional, <= 160 chars)
+//       - wishes: string (optional, <= 2000 chars)
+//       - personalMessage: string (optional, <= 2000 chars)
+//   - photos: list (required, <= 50 items)
+//   - ascii: map (optional, <= 20 keys)
+//   - morph: map (optional, <= 20 keys)
+//   - slideshow: map (optional, <= 20 keys)
+//   - hoverPhoto: map (optional, <= 20 keys)
+//   - photoReveal: map (optional, <= 10 keys)
+//   - music: map (optional, <= 10 keys)
+//   - celebration: map (optional, <= 10 keys)
+//   - pandas: map (optional, <= 10 keys)
+//   - cloth: map (optional, <= 10 keys)
+//   - updatedAt: timestamp (required)
+//   - updatedByUid: string (required, must equal request.auth.uid)
+//
+// Subcollection: configs/{configId}/uploads
+// Document ID: {uploadId} matching ^[a-zA-Z0-9_-]{1,80}$
+// Access Pattern:
+//   - Public single-document get (visitors at /{id} load uploaded photos)
+//   - Subcollection listing is restricted to verified allowlisted editors
+//     (allows migrating and cleaning up uploads during config rename/delete)
+//   - Only verified Google-signed-in editors on the allowlist
+//     (makoderakhi@gmail.com, makodehrushikesh@gmail.com) can create or update
+//     an upload doc with valid parent configId, uploadId, image dataUrl bounds,
+//     and updatedByUid
+//   - Either verified allowlisted editor can delete uploads when deleting or
+//     renaming a config
+//
+// Fields:
+//   - id: string (required, must equal uploadId)
+//   - dataUrl: string (required, 20..700000 chars, ^data:image/(jpeg|png|webp);base64,.*)
+//   - mimeType: string (optional, <= 64 chars)
+//   - updatedAt: timestamp (required)
+//   - updatedByUid: string (required, must equal request.auth.uid)
+//
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ========================================================================
+    // Helper Functions
+    // ========================================================================
+
+    // Check if the caller is signed in via Firebase Auth
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the caller is a verified, allowlisted editor
+    function isAuthorizedEditor() {
+      return isAuthenticated() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email in [
+          'makoderakhi@gmail.com',
+          'makodehrushikesh@gmail.com'
+        ];
+    }
+
+    // Validate config document ID format (URL-safe slug, 1-64 chars)
+    function isValidConfigId(configId) {
+      return configId is string && configId.matches('^[a-zA-Z0-9_-]{1,64}$');
+    }
+
+    // Validate upload document ID format (URL-safe slug, 1-80 chars)
+    function isValidUploadId(uploadId) {
+      return uploadId is string && uploadId.matches('^[a-zA-Z0-9_-]{1,80}$');
+    }
+
+    // Validate required top-level fields exist
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // Validate document contains only allowed top-level fields
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    // Validate an optional string key inside a map with a max length bound
+    function isValidOptionalMapString(mapData, key, maxLen) {
+      return !(key in mapData) ||
+        (mapData[key] is string && mapData[key].size() <= maxLen);
+    }
+
+    // Validate an optional map field with a max key-count bound
+    function isValidOptionalBoundedMap(data, key, maxKeys) {
+      return !(key in data) ||
+        (data[key] is map && data[key].size() <= maxKeys);
+    }
+
+    // ========================================================================
+    // Domain Validators (Called on BOTH create and update)
+    // ========================================================================
+
+    // Validate the person sub-map schema and per-field length limits
+    function isValidPerson(person) {
+      return person is map &&
+        person.keys().hasOnly([
+          'name',
+          'username',
+          'headline',
+          'eyebrow',
+          'wishes',
+          'personalMessage',
+          'from'
+        ]) &&
+        isValidOptionalMapString(person, 'name', 160) &&
+        isValidOptionalMapString(person, 'username', 160) &&
+        isValidOptionalMapString(person, 'headline', 160) &&
+        isValidOptionalMapString(person, 'eyebrow', 160) &&
+        isValidOptionalMapString(person, 'from', 160) &&
+        isValidOptionalMapString(person, 'wishes', 2000) &&
+        isValidOptionalMapString(person, 'personalMessage', 2000);
+    }
+
+    // Validate the full /configs/{configId} document payload
+    function isValidConfig(data, configId) {
+      return hasRequiredFields(data, [
+          'id',
+          'person',
+          'photos',
+          'updatedAt',
+          'updatedByUid'
+        ]) &&
+        hasOnlyAllowedFields(data, [
+          'id',
+          'person',
+          'photos',
+          'ascii',
+          'morph',
+          'slideshow',
+          'hoverPhoto',
+          'photoReveal',
+          'music',
+          'celebration',
+          'pandas',
+          'cloth',
+          'updatedAt',
+          'updatedByUid'
+        ]) &&
+        data.id is string &&
+        data.id == configId &&
+        data.updatedByUid is string &&
+        data.updatedByUid == request.auth.uid &&
+        data.updatedAt is timestamp &&
+        isValidPerson(data.person) &&
+        data.photos is list &&
+        data.photos.size() <= 50 &&
+        isValidOptionalBoundedMap(data, 'ascii', 20) &&
+        isValidOptionalBoundedMap(data, 'morph', 20) &&
+        isValidOptionalBoundedMap(data, 'slideshow', 20) &&
+        isValidOptionalBoundedMap(data, 'hoverPhoto', 20) &&
+        isValidOptionalBoundedMap(data, 'photoReveal', 10) &&
+        isValidOptionalBoundedMap(data, 'music', 10) &&
+        isValidOptionalBoundedMap(data, 'celebration', 10) &&
+        isValidOptionalBoundedMap(data, 'pandas', 10) &&
+        isValidOptionalBoundedMap(data, 'cloth', 10);
+    }
+
+    // Validate the /configs/{configId}/uploads/{uploadId} document payload
+    function isValidUploadDoc(data, uploadId) {
+      return hasRequiredFields(data, [
+          'id',
+          'dataUrl',
+          'updatedAt',
+          'updatedByUid'
+        ]) &&
+        hasOnlyAllowedFields(data, [
+          'id',
+          'dataUrl',
+          'mimeType',
+          'updatedAt',
+          'updatedByUid'
+        ]) &&
+        data.id is string &&
+        data.id == uploadId &&
+        data.dataUrl is string &&
+        data.dataUrl.size() >= 20 &&
+        data.dataUrl.size() <= 700000 &&
+        data.dataUrl.matches('^data:image/(jpeg|png|webp);base64,.*') &&
+        isValidOptionalMapString(data, 'mimeType', 64) &&
+        data.updatedAt is timestamp &&
+        data.updatedByUid is string &&
+        data.updatedByUid == request.auth.uid;
+    }
+
+    // ========================================================================
+    // Collection Rules
+    // ========================================================================
+
+    // Per-ID birthday surprise configurations
+    match /configs/{configId} {
+      // Public single-document read so visitors at /{id} can view without signing in
+      allow get: if true;
+
+      // Allow listing all birthday configurations only for verified allowlisted editors (/configs dashboard)
+      allow list: if isAuthorizedEditor();
+
+      // Verified allowlisted editors may create or update a config, subject to strict validation
+      allow create, update: if isAuthorizedEditor() &&
+        isValidConfigId(configId) &&
+        isValidConfig(request.resource.data, configId);
+
+      // Verified allowlisted editors may delete configurations (delete or ID rename)
+      allow delete: if isAuthorizedEditor();
+
+      // Uploaded photo payloads for a birthday configuration
+      match /uploads/{uploadId} {
+        // Public single-document read so visitors at /{id} can load uploaded photos
+        allow get: if true;
+
+        // Allow listing uploads only for verified allowlisted editors (rename migration & cleanup)
+        allow list: if isAuthorizedEditor();
+
+        // Verified allowlisted editors may create or update validated image upload payloads
+        allow create, update: if isAuthorizedEditor() &&
+          isValidConfigId(configId) &&
+          isValidUploadId(uploadId) &&
+          isValidUploadDoc(request.resource.data, uploadId);
+
+        // Either verified allowlisted editor may delete uploads when deleting/renaming a config
+        allow delete: if isAuthorizedEditor();
+      }
+    }
+
+    // Default deny all other reads and writes (including any other subcollections)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
