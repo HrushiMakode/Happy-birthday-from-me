@@ -29,6 +29,8 @@
       "firebase-debug.log",
       "*.log",
       "scripts/**",
+      "social/**",
+      ".github/**",
       "**/*.md",
       "**/.*",
       "**/node_modules/**"

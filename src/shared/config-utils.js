@@ -144,8 +144,10 @@ export function parseRoute(pathname, search, baseConfig) {
   const queryUser = (params.get('user') || '').trim();
 
   if (segments.length === 0) {
-    const id = isValidConfigId(queryUser) ? queryUser : defaultId;
-    return { mode: 'view', id, isRoot: true, isValidId: true };
+    if (queryUser && isValidConfigId(queryUser)) {
+      return { mode: 'view', id: queryUser, isRoot: false, isValidId: true };
+    }
+    return { mode: 'view', id: defaultId, isRoot: true, isValidId: true };
   }
 
   if (segments[0].toLowerCase() === 'configs') {
@@ -292,12 +294,10 @@ export function buildDefaultConfigForId(id, baseConfig, manifest) {
     cloned.autoPopulateFolder = false;
   } else {
     // Clear stale folder photos when building a fresh default for another folder
-    if (matchedFolder) {
-      cloned.photos = (Array.isArray(cloned.photos) ? cloned.photos : []).filter((p) => {
-        const f = p.src ? decodeURIComponent(p.src.split('/').pop()) : '';
-        return (manifest[matchedFolder] || []).includes(f);
-      });
-    }
+    cloned.photos = (Array.isArray(cloned.photos) ? cloned.photos : []).filter((p) => {
+      const f = p.src ? decodeURIComponent(p.src.split('/').pop()) : '';
+      return (manifest[activeFolder] || []).includes(f);
+    });
 
     const { chapters } = resolveChaptersForConfig(cloned, manifest);
     cloned.photos = chapters.map((ch) => ({
@@ -430,6 +430,222 @@ export function mergeConfigWithDefaults(remoteDoc, id, baseConfig, manifest) {
     if (remoteDoc.photos.length === 0) {
       merged.autoPopulateFolder = false;
     }
+  }
+
+  return merged;
+}
+
+export function buildRootShowcaseConfig(baseConfig, manifest) {
+  const defaults = buildDefaultConfigForId(getDefaultConfigId(baseConfig), baseConfig, manifest);
+  const sc = (baseConfig && baseConfig.showcasePerson) || {};
+  const folder =
+    findManifestFolder(manifest, sc.username) ||
+    (defaults.person && defaults.person.username) ||
+    Object.keys(manifest || {})[0] ||
+    '';
+
+  const showcase = {
+    ...defaults,
+    person: {
+      ...(defaults.person || {}),
+      name: sc.name !== undefined ? String(sc.name) : '',
+      username: folder,
+      headline: sc.headline || 'Surprise Your Loved Ones',
+      eyebrow: sc.eyebrow || 'Interactive ASCII Surprise Card',
+      wishes:
+        sc.wishes ||
+        'Turn favorite photos into living ASCII art that reveals real memories — with WebGL cloth physics, dancing sprites, music, and confetti.',
+      personalMessage:
+        sc.personalMessage ||
+        'Open "Customize & Try Free" below to personalize this message, try your own photos locally, and generate a shareable link.',
+      from: sc.from !== undefined ? String(sc.from) : '— Built with love & open source',
+    },
+  };
+
+  if (folder && folder !== (defaults.person && defaults.person.username)) {
+    const { chapters } = resolveChaptersForConfig(
+      { person: { username: folder }, photos: [] },
+      manifest
+    );
+    showcase.photos = chapters.map((ch) => ({
+      id: ch.id,
+      src: ch.src,
+      label: ch.label || '',
+      caption: ch.caption || '',
+      gradientStops: normalizeStopsToRgb(ch.gradientStops),
+    }));
+  }
+
+  return showcase;
+}
+
+function bytesToBase64Url(bytes) {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function base64UrlToBytes(str) {
+  const padded = str.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((str.length + 3) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+export function encodeShareConfig(configObj) {
+  const person = (configObj && configObj.person) || {};
+  const photoReveal = (configObj && configObj.photoReveal) || {};
+  const music = (configObj && configObj.music) || {};
+  const celebration = (configObj && configObj.celebration) || {};
+  const pandas = (configObj && configObj.pandas) || {};
+  const cloth = (configObj && configObj.cloth) || {};
+
+  const payload = {
+    v: 1,
+    p: {
+      n: String(person.name || '').slice(0, 120),
+      h: String(person.headline || '').slice(0, 140),
+      e: String(person.eyebrow || '').slice(0, 140),
+      w: String(person.wishes || '').slice(0, 800),
+      m: String(person.personalMessage || '').slice(0, 1000),
+      f: String(person.from || '').slice(0, 120),
+      u: String(person.username || '').slice(0, 80),
+    },
+    o: {
+      rd: Number.isFinite(Number(photoReveal.delayMs)) ? Number(photoReveal.delayMs) : 2000,
+      re: photoReveal.enabled !== false,
+      me: music.enabled !== false,
+      ms: Math.max(0, Number(music.startTrackIndex) || 0),
+      mc: Number.isFinite(Number(music.clipDurationSec)) ? Number(music.clipDurationSec) : 10,
+      be: celebration.balloonsEnabled !== false,
+      ce: celebration.confettiOnPhotoChange !== false,
+      he: celebration.heartsEnabled !== false,
+      pe: pandas.enabled !== false,
+      pp: ['both', 'dancing_panda', 'purple_butterfly'].includes(pandas.spritePreset)
+        ? pandas.spritePreset
+        : 'both',
+      cl: cloth.enabled !== false,
+    },
+  };
+
+  const json = JSON.stringify(payload);
+  const bytes = new TextEncoder().encode(json);
+  return bytesToBase64Url(bytes);
+}
+
+export function decodeShareConfig(hashOrToken) {
+  if (!hashOrToken) return null;
+  let raw = String(hashOrToken).trim();
+  if (raw.startsWith('#')) raw = raw.slice(1);
+  if (raw.startsWith('c=')) {
+    raw = raw.slice(2);
+  } else if (raw.includes('c=')) {
+    const params = new URLSearchParams(raw);
+    raw = params.get('c') || '';
+  }
+  if (!raw || raw.length > 12000) return null;
+
+  try {
+    const bytes = base64UrlToBytes(raw);
+    const parsed = JSON.parse(new TextDecoder().decode(bytes));
+    if (!parsed || typeof parsed !== 'object' || parsed.v !== 1 || !parsed.p) return null;
+
+    const p = parsed.p;
+    const o = parsed.o || {};
+    return {
+      person: {
+        name: String(p.n || ''),
+        headline: String(p.h || 'Happy Birthday'),
+        eyebrow: String(p.e || ''),
+        wishes: String(p.w || ''),
+        personalMessage: String(p.m || ''),
+        from: String(p.f || ''),
+        username: String(p.u || ''),
+      },
+      photoReveal: {
+        enabled: o.re !== false,
+        delayMs: Math.min(
+          30000,
+          Math.max(0, Number.isFinite(Number(o.rd)) ? Number(o.rd) : 2000)
+        ),
+      },
+      music: {
+        enabled: o.me !== false,
+        startTrackIndex: Math.max(0, Number(o.ms) || 0),
+        clipDurationSec: Math.min(
+          600,
+          Math.max(0, Number.isFinite(Number(o.mc)) ? Number(o.mc) : 10)
+        ),
+      },
+      celebration: {
+        balloonsEnabled: o.be !== false,
+        confettiOnPhotoChange: o.ce !== false,
+        heartsEnabled: o.he !== false,
+      },
+      pandas: {
+        enabled: o.pe !== false,
+        spritePreset: ['both', 'dancing_panda', 'purple_butterfly'].includes(o.pp)
+          ? o.pp
+          : 'both',
+      },
+      cloth: {
+        enabled: o.cl !== false,
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function mergeClientDraftConfig(clientOverride, baseConfig, manifest) {
+  const showcase = buildRootShowcaseConfig(baseConfig, manifest);
+  if (!clientOverride || typeof clientOverride !== 'object') {
+    return showcase;
+  }
+
+  const merged = {
+    ...showcase,
+    person: {
+      ...(showcase.person || {}),
+      ...(clientOverride.person || {}),
+    },
+    photoReveal: {
+      ...(showcase.photoReveal || {}),
+      ...(clientOverride.photoReveal || {}),
+    },
+    music: {
+      ...(showcase.music || {}),
+      ...(clientOverride.music || {}),
+    },
+    celebration: {
+      ...(showcase.celebration || {}),
+      ...(clientOverride.celebration || {}),
+    },
+    pandas: {
+      ...(showcase.pandas || {}),
+      ...(clientOverride.pandas || {}),
+    },
+    cloth: {
+      ...(showcase.cloth || {}),
+      ...(clientOverride.cloth || {}),
+    },
+  };
+
+  if (Array.isArray(clientOverride.photos) && clientOverride.photos.length > 0) {
+    merged.photos = clientOverride.photos.map((entry, idx) => ({
+      id: String(entry.id || `local-${idx + 1}`),
+      src: normalizePhotoSrc(entry.src),
+      label: String(entry.label || ''),
+      caption: String(entry.caption || ''),
+      gradientStops: normalizeStopsToRgb(
+        entry.gradientStops || DEFAULT_PALETTES[idx % DEFAULT_PALETTES.length]
+      ),
+    }));
   }
 
   return merged;

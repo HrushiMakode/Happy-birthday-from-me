@@ -1,4 +1,9 @@
 import { CelebrationController } from '../effects/celebration.js';
+import {
+  CLIENT_AUTO_OPEN_KEY,
+  initClientStudio,
+  resolveRootClientConfig,
+} from './client-studio.js';
 import { ClothMeshController } from './cloth-mesh.js';
 import {
   isKnownDefaultId,
@@ -270,6 +275,10 @@ function showWishNotFound() {
 }
 
 async function resolveActiveConfig(route) {
+  if (route.isRoot) {
+    return resolveRootClientConfig(baseConfig, manifest);
+  }
+
   let remoteDoc = null;
   try {
     remoteDoc = await fetchConfigDoc(route.id);
@@ -277,11 +286,14 @@ async function resolveActiveConfig(route) {
     console.warn('Using default config fallback:', err && err.message ? err.message : err);
   }
 
-  if (!remoteDoc && !route.isRoot && !isKnownDefaultId(route.id, baseConfig, manifest)) {
+  if (!remoteDoc && !isKnownDefaultId(route.id, baseConfig, manifest)) {
     return null;
   }
 
-  return mergeConfigWithDefaults(remoteDoc, route.id, baseConfig, manifest);
+  return {
+    cfg: mergeConfigWithDefaults(remoteDoc, route.id, baseConfig, manifest),
+    source: remoteDoc ? 'firestore' : 'default',
+  };
 }
 
 async function init() {
@@ -292,11 +304,12 @@ async function init() {
   }
 
   const id = route.id;
-  const cfg = await resolveActiveConfig(route);
-  if (!cfg) {
+  const resolved = await resolveActiveConfig(route);
+  if (!resolved || !resolved.cfg) {
     showWishNotFound();
     return;
   }
+  const { cfg, source } = resolved;
 
   applyPersonCopy(cfg);
 
@@ -474,6 +487,8 @@ async function init() {
 
     window.addEventListener('keydown', (event) => {
       if (!introOverlay.classList.contains('is-hidden')) return;
+      const tag = event.target && event.target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (event.key === 'ArrowRight') {
         goToChapter(activeIndex + 1, true);
       } else if (event.key === 'ArrowLeft') {
@@ -557,11 +572,39 @@ async function init() {
 
   btnOpenSurprise.addEventListener('click', openSurprise);
   window.addEventListener('keydown', (event) => {
+    const tag = event.target && event.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if (!surpriseOpened && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault();
       openSurprise();
     }
   });
+
+  if (route.isRoot) {
+    initClientStudio({
+      activeConfig: cfg,
+      source,
+      baseConfig,
+      manifest,
+      musicManifest,
+      onBeforeOpenFromIntro: openSurprise,
+    });
+
+    window.addEventListener('hashchange', () => {
+      if (window.location.hash.includes('c=')) {
+        window.location.reload();
+      }
+    });
+
+    try {
+      if (window.sessionStorage.getItem(CLIENT_AUTO_OPEN_KEY) === '1') {
+        window.sessionStorage.removeItem(CLIENT_AUTO_OPEN_KEY);
+        openSurprise();
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
 }
 
 init();

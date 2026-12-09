@@ -14,7 +14,7 @@ A zero-build static web application for personalized birthday surprise pages ren
 
 | Route | Served File | Access | Behavior |
 | --- | --- | --- | --- |
-| `/` | `index.html` | Public | Loads default ID (`1` from `config.js`, or `?user=`) from Firestore, falling back to `config.js`. |
+| `/` | `index.html` | Public | Public **"Surprise Your Loved Ones"** showcase (`config.js` `showcasePerson`) + free client-only `"Customize & Try Free"` drawer (`localStorage` + `#c=` shareable URLs; does not query Firestore). |
 | `/{id}` | `index.html` | Public | Loads `configs/{id}` from Firestore; falls back to `user-data/photos/{id}` if `{id}` is a known default/folder ID; otherwise shows **Wish Not Found**. |
 | `/configs` | `configs/index.html` | Google Sign-In (`AUTHORIZED_EDITOR_EMAILS`) | Lists all saved Firestore `configs` with metadata, open/copy/delete actions, and new config creation (random 6-char short ID or custom slug). |
 | `/configs/{id}` | `configs/index.html` | Google Sign-In (`AUTHORIZED_EDITOR_EMAILS`) | Protected editor for `{id}` supporting photo uploads (`configs/{id}/uploads/{uploadId}`), folder selection, swap/reorder/clear, **Rename ID**, **Delete**, and **Reset Default**. |
@@ -54,13 +54,9 @@ node scripts/sync-photos.mjs
 # 2. Start local dev server (also refreshes photos-manifest.js on startup; http://localhost:8000)
 node scripts/dev-server.mjs
 
-# 3. Syntax-check all JS/MJS files and firebase.json
-node --check src/shared/config-utils.js src/shared/firebase-client.js \
-  src/viewer/app.js src/viewer/ascii-renderer.js src/viewer/cloth-mesh.js src/viewer/music-player.js \
-  src/effects/celebration.js src/effects/dancing-pandas.js src/effects/hearts.js \
-  configs/configs-app.js scripts/dev-server.mjs scripts/sync-photos.mjs
-python3 -m json.tool firebase.json > /dev/null
+# 3. Run all syntax, JSON, and route/config unit checks (also used in CI)
+node scripts/ci-check.mjs
 
-# 4. Deploy Firestore rules/indexes and Hosting (non-interactive)
+# 4. Deploy Firestore rules/indexes and Hosting (manual CLI or automated via .github/workflows/)
 npx -y firebase-tools@latest deploy --only firestore,hosting --project birthday-surprise-itsme --non-interactive
 ```

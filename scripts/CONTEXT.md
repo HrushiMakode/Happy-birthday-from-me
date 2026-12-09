@@ -13,3 +13,5 @@ Node.js ES module utilities excluded from Firebase Hosting (`"scripts/**"` in `f
   - Serves static assets from `ROOT_DIR`, exposes `GET /api/manifest` to regenerate `photos-manifest.js` on demand, and mirrors Firebase Hosting clean URL rewrites:
     - `/configs`, `/configs/`, `/configs/{id}` -> `configs/index.html`
     - `/`, `/{id}` -> `index.html`
+- `ci-check.mjs`
+  - Shared syntax, JSON config, route-parsing, and showcase/photo-resolution check run locally and in GitHub Actions (`node scripts/ci-check.mjs`).

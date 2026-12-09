@@ -1,0 +1,72 @@
+#!/usr/bin/env node
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { ROOT_DIR } from './sync-photos.mjs';
+
+const JS_FILES = [
+  'config.js',
+  'photos-manifest.js',
+  'src/shared/config-utils.js',
+  'src/shared/firebase-client.js',
+  'src/viewer/app.js',
+  'src/viewer/ascii-renderer.js',
+  'src/viewer/client-studio.js',
+  'src/viewer/cloth-mesh.js',
+  'src/viewer/music-player.js',
+  'src/effects/celebration.js',
+  'src/effects/dancing-pandas.js',
+  'src/effects/hearts.js',
+  'configs/configs-app.js',
+  'scripts/dev-server.mjs',
+  'scripts/sync-photos.mjs',
+  'scripts/ci-check.mjs',
+];
+
+for (const rel of JS_FILES) {
+  execFileSync(process.execPath, ['--check', path.join(ROOT_DIR, rel)], { stdio: 'inherit' });
+}
+
+for (const jsonRel of ['firebase.json', '.firebaserc', 'firestore.indexes.json']) {
+  JSON.parse(fs.readFileSync(path.join(ROOT_DIR, jsonRel), 'utf8'));
+}
+
+globalThis.window = globalThis;
+await import(path.join(ROOT_DIR, 'config.js'));
+await import(path.join(ROOT_DIR, 'photos-manifest.js'));
+
+const baseConfig = globalThis.window.BIRTHDAY_CONFIG;
+const manifest = globalThis.window.PHOTO_MANIFEST;
+const {
+  parseRoute,
+  isValidConfigId,
+  buildRootShowcaseConfig,
+  encodeShareConfig,
+  decodeShareConfig,
+  resolveChaptersForConfig,
+} = await import(path.join(ROOT_DIR, 'src/shared/config-utils.js'));
+
+assert.equal(parseRoute('/', '', baseConfig).isRoot, true);
+assert.equal(parseRoute('/1', '', baseConfig).isRoot, false);
+assert.equal(parseRoute('/configs', '', baseConfig).mode, 'configs-list');
+assert.equal(parseRoute('/configs/abc123', '', baseConfig).mode, 'configs-edit');
+assert.equal(isValidConfigId('src'), false);
+assert.equal(isValidConfigId('scripts'), false);
+assert.equal(isValidConfigId('abc123'), true);
+
+const showcase = buildRootShowcaseConfig(baseConfig, manifest);
+assert.equal(showcase.person.headline, 'Surprise Your Loved Ones');
+assert.ok(showcase.photos.length > 0);
+
+const tok = encodeShareConfig(showcase);
+assert.equal(decodeShareConfig(`#c=${tok}`).person.headline, showcase.person.headline);
+assert.equal(
+  resolveChaptersForConfig(
+    { person: { username: 'butterfly_hashira' }, photos: [{ id: 'u1', uploadId: 'u1', src: '' }] },
+    manifest
+  ).chapters.length,
+  1
+);
+
+console.log(`CI_CHECKS_OK (${JS_FILES.length} scripts, 3 JSON files, route & config checks passed)`);

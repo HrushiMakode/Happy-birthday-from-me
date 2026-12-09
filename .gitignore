@@ -6,3 +6,8 @@ firebase-debug.log*
 .env
 .env.*
 node_modules/
+.agents/
+.claude/
+skills-lock.json
+
+social*

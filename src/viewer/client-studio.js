@@ -1,0 +1,370 @@
+import {
+  DEFAULT_PALETTES,
+  decodeShareConfig,
+  encodeShareConfig,
+  formatTrackTitle,
+  mergeClientDraftConfig,
+  resolveChaptersForConfig,
+} from '../shared/config-utils.js';
+
+export const CLIENT_DRAFT_STORAGE_KEY = 'birthday_client_try_v1';
+export const CLIENT_AUTO_OPEN_KEY = 'birthday_client_auto_open';
+
+export function readClientDraft() {
+  try {
+    const raw = window.localStorage.getItem(CLIENT_DRAFT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function resolveRootClientConfig(baseConfig, manifest) {
+  const hashShare = decodeShareConfig(window.location.hash);
+  if (hashShare) {
+    return {
+      cfg: mergeClientDraftConfig(hashShare, baseConfig, manifest),
+      source: 'share',
+    };
+  }
+
+  const localDraft = readClientDraft();
+  if (localDraft) {
+    return {
+      cfg: mergeClientDraftConfig(localDraft, baseConfig, manifest),
+      source: 'local',
+    };
+  }
+
+  return {
+    cfg: mergeClientDraftConfig(null, baseConfig, manifest),
+    source: 'showcase',
+  };
+}
+
+function compressClientImage(file, maxDim = 900, quality = 0.72) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = () => reject(new Error(`Unable to read ${file.name}`));
+      img.src = reader.result;
+    };
+    reader.onerror = () => reject(new Error(`Unable to read ${file.name}`));
+    reader.readAsDataURL(file);
+  });
+}
+
+export function initClientStudio({
+  activeConfig,
+  source,
+  baseConfig,
+  manifest,
+  musicManifest,
+  onBeforeOpenFromIntro,
+}) {
+  const btnIntroTry = document.getElementById('btn-intro-try');
+  const tryCtaBar = document.getElementById('try-cta-bar');
+  const btnOpenTry = document.getElementById('btn-open-try');
+  const tryModeBadge = document.getElementById('try-mode-badge');
+  const drawer = document.getElementById('try-drawer');
+  const btnCloseTry = document.getElementById('btn-close-try');
+  const form = document.getElementById('try-form');
+
+  const nameInput = document.getElementById('try-name');
+  const headlineInput = document.getElementById('try-headline');
+  const eyebrowInput = document.getElementById('try-eyebrow');
+  const wishesInput = document.getElementById('try-wishes');
+  const personalInput = document.getElementById('try-personal');
+  const fromInput = document.getElementById('try-from');
+
+  const photoCountEl = document.getElementById('try-photo-count');
+  const btnTryUpload = document.getElementById('btn-try-upload');
+  const btnTryStarter = document.getElementById('btn-try-starter');
+  const fileInput = document.getElementById('try-file-input');
+  const thumbsEl = document.getElementById('try-photo-thumbs');
+
+  const revealMsInput = document.getElementById('try-reveal-ms');
+  const spritePresetSelect = document.getElementById('try-sprite-preset');
+  const musicTrackSelect = document.getElementById('try-music-track');
+  const musicClipInput = document.getElementById('try-music-clip');
+
+  const optMusic = document.getElementById('try-opt-music');
+  const optBalloons = document.getElementById('try-opt-balloons');
+  const optConfetti = document.getElementById('try-opt-confetti');
+  const optHearts = document.getElementById('try-opt-hearts');
+  const optPandas = document.getElementById('try-opt-pandas');
+  const optCloth = document.getElementById('try-opt-cloth');
+
+  const statusEl = document.getElementById('try-status');
+  const btnShare = document.getElementById('btn-try-share');
+  const btnReset = document.getElementById('btn-try-reset');
+
+  if (!drawer || !form) return;
+
+  btnIntroTry.hidden = false;
+  tryCtaBar.hidden = false;
+  if (source === 'local') {
+    tryModeBadge.textContent = 'Local Custom Draft';
+    tryModeBadge.hidden = false;
+  } else if (source === 'share') {
+    tryModeBadge.textContent = 'Shared Custom Wish';
+    tryModeBadge.hidden = false;
+  }
+
+  let workingPhotos = resolveChaptersForConfig(activeConfig, manifest).chapters.map((ch, idx) => ({
+    id: ch.id || `local-${idx + 1}`,
+    src: ch.src,
+    label: ch.label || '',
+    caption: ch.caption || '',
+    gradientStops: ch.gradientStops || DEFAULT_PALETTES[idx % DEFAULT_PALETTES.length],
+  }));
+
+  function showStudioStatus(msg) {
+    statusEl.textContent = msg;
+    statusEl.hidden = false;
+  }
+
+  function populateTracks() {
+    musicTrackSelect.innerHTML = '';
+    if (!musicManifest.length) {
+      const opt = document.createElement('option');
+      opt.value = '0';
+      opt.textContent = 'No tracks found';
+      musicTrackSelect.appendChild(opt);
+      return;
+    }
+    musicManifest.forEach((fileName, idx) => {
+      const opt = document.createElement('option');
+      opt.value = String(idx);
+      opt.textContent = `${String(idx + 1).padStart(2, '0')} · ${formatTrackTitle(fileName)}`;
+      musicTrackSelect.appendChild(opt);
+    });
+  }
+
+  function renderThumbs() {
+    thumbsEl.innerHTML = '';
+    photoCountEl.textContent = String(workingPhotos.length);
+    workingPhotos.forEach((photo, idx) => {
+      const item = document.createElement('div');
+      item.className = 'try-thumb-item';
+      const img = document.createElement('img');
+      img.src = photo.src;
+      img.alt = photo.label || `Photo ${idx + 1}`;
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'try-thumb-remove';
+      removeBtn.textContent = '×';
+      removeBtn.title = 'Remove photo';
+      removeBtn.addEventListener('click', () => {
+        workingPhotos.splice(idx, 1);
+        renderThumbs();
+      });
+      item.append(img, removeBtn);
+      thumbsEl.appendChild(item);
+    });
+  }
+
+  function hydrateForm() {
+    const person = activeConfig.person || {};
+    const reveal = activeConfig.photoReveal || {};
+    const music = activeConfig.music || {};
+    const celebration = activeConfig.celebration || {};
+    const pandas = activeConfig.pandas || {};
+    const cloth = activeConfig.cloth || {};
+
+    const isShowcase = source === 'showcase';
+    nameInput.value = person.name || '';
+    headlineInput.value = isShowcase ? 'Happy Birthday' : person.headline || 'Happy Birthday';
+    eyebrowInput.value = isShowcase ? 'A Little Surprise For You' : person.eyebrow || '';
+    wishesInput.value = isShowcase
+      ? 'May this year bring you calm mornings, loud laughter, and everything your heart hopes for.'
+      : person.wishes || '';
+    personalInput.value = isShowcase
+      ? 'Thank you for every memory we have shared. Click or drag the portrait to play with the moment.'
+      : person.personalMessage || '';
+    fromInput.value = isShowcase ? '— With love' : person.from || '';
+
+    revealMsInput.value = Number.isFinite(Number(reveal.delayMs)) ? Number(reveal.delayMs) : 2000;
+    spritePresetSelect.value = pandas.spritePreset || 'both';
+    populateTracks();
+    musicTrackSelect.value = String(music.startTrackIndex || 0);
+    musicClipInput.value = Number.isFinite(Number(music.clipDurationSec))
+      ? Number(music.clipDurationSec)
+      : 10;
+
+    optMusic.checked = music.enabled !== false;
+    optBalloons.checked = celebration.balloonsEnabled !== false;
+    optConfetti.checked = celebration.confettiOnPhotoChange !== false;
+    optHearts.checked = celebration.heartsEnabled !== false;
+    optPandas.checked = pandas.enabled !== false;
+    optCloth.checked = cloth.enabled !== false;
+
+    renderThumbs();
+  }
+
+  function buildDraftFromForm() {
+    const starter = mergeClientDraftConfig(null, baseConfig, manifest);
+    return {
+      person: {
+        name: nameInput.value.trim(),
+        headline: headlineInput.value.trim() || 'Happy Birthday',
+        eyebrow: eyebrowInput.value.trim(),
+        wishes: wishesInput.value.trim(),
+        personalMessage: personalInput.value.trim(),
+        from: fromInput.value.trim(),
+        username: (starter.person && starter.person.username) || '',
+      },
+      photos: workingPhotos,
+      photoReveal: {
+        enabled: true,
+        delayMs: Math.min(30000, Math.max(0, Number(revealMsInput.value) || 0)),
+      },
+      music: {
+        enabled: optMusic.checked,
+        startTrackIndex: Number(musicTrackSelect.value) || 0,
+        clipDurationSec: Math.min(600, Math.max(0, Number(musicClipInput.value) || 0)),
+      },
+      celebration: {
+        balloonsEnabled: optBalloons.checked,
+        confettiOnPhotoChange: optConfetti.checked,
+        heartsEnabled: optHearts.checked,
+      },
+      pandas: {
+        enabled: optPandas.checked,
+        spritePreset: spritePresetSelect.value || 'both',
+      },
+      cloth: {
+        enabled: optCloth.checked,
+      },
+    };
+  }
+
+  function openDrawer() {
+    drawer.hidden = false;
+  }
+
+  function closeDrawer() {
+    drawer.hidden = true;
+  }
+
+  hydrateForm();
+
+  btnIntroTry.addEventListener('click', () => {
+    if (onBeforeOpenFromIntro) onBeforeOpenFromIntro();
+    openDrawer();
+  });
+
+  btnOpenTry.addEventListener('click', openDrawer);
+  btnCloseTry.addEventListener('click', closeDrawer);
+
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !drawer.hidden) {
+      closeDrawer();
+    }
+  });
+
+  btnTryUpload.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', async (event) => {
+    const files = Array.from(event.target.files || []).filter((f) => f.type.startsWith('image/'));
+    fileInput.value = '';
+    if (!files.length) return;
+
+    btnTryUpload.disabled = true;
+    try {
+      const hadOnlyStarter =
+        workingPhotos.length > 0 && workingPhotos.every((p) => !String(p.src).startsWith('data:'));
+      if (hadOnlyStarter) {
+        workingPhotos = [];
+      }
+      for (const file of files.slice(0, 8)) {
+        const dataUrl = await compressClientImage(file);
+        const idx = workingPhotos.length;
+        workingPhotos.push({
+          id: `local-${Date.now()}-${idx}`,
+          src: dataUrl,
+          label: `${String(idx + 1).padStart(2, '0')}`,
+          caption: '',
+          gradientStops: [...DEFAULT_PALETTES[idx % DEFAULT_PALETTES.length]],
+        });
+      }
+      renderThumbs();
+      showStudioStatus('Photos added! Click "Apply & Preview" to see them in ASCII.');
+    } catch (err) {
+      showStudioStatus(err.message || 'Could not process image.');
+    } finally {
+      btnTryUpload.disabled = false;
+    }
+  });
+
+  btnTryStarter.addEventListener('click', () => {
+    const starter = mergeClientDraftConfig(null, baseConfig, manifest);
+    workingPhotos = resolveChaptersForConfig(starter, manifest).chapters.map((ch, idx) => ({
+      id: ch.id,
+      src: ch.src,
+      label: ch.label || '',
+      caption: ch.caption || '',
+      gradientStops: ch.gradientStops || DEFAULT_PALETTES[idx % DEFAULT_PALETTES.length],
+    }));
+    renderThumbs();
+    showStudioStatus('Restored starter artwork photos.');
+  });
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const draft = buildDraftFromForm();
+    try {
+      window.localStorage.setItem(CLIENT_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+      window.sessionStorage.setItem(CLIENT_AUTO_OPEN_KEY, '1');
+      if (window.location.hash) {
+        window.history.replaceState(null, '', '/');
+      }
+      window.location.reload();
+    } catch {
+      showStudioStatus(
+        'Browser storage limit reached — remove a few uploaded photos or use smaller images.'
+      );
+    }
+  });
+
+  btnShare.addEventListener('click', async () => {
+    const draft = buildDraftFromForm();
+    const token = encodeShareConfig(draft);
+    const shareUrl = `${window.location.origin}/#c=${token}`;
+    const hasLocalUploads = draft.photos.some((p) => String(p.src || '').startsWith('data:'));
+
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      showStudioStatus(
+        hasLocalUploads
+          ? 'Share link copied! Text & settings are in the URL; local device photos stay in your browser.'
+          : 'Share link copied! Anyone with this link will see your customized wish.'
+      );
+    } catch {
+      showStudioStatus(`Copy this link: ${shareUrl}`);
+    }
+  });
+
+  btnReset.addEventListener('click', () => {
+    try {
+      window.localStorage.removeItem(CLIENT_DRAFT_STORAGE_KEY);
+      window.sessionStorage.setItem(CLIENT_AUTO_OPEN_KEY, '1');
+    } catch {
+      // Ignore storage failures
+    }
+    window.location.href = '/';
+  });
+}

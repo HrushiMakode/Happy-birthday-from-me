@@ -1,0 +1,35 @@
+name: Deploy Firebase Hosting Preview on PR
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  checks: write
+  contents: read
+  pull-requests: write
+
+jobs:
+  verify_and_preview:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run syntax, JSON, and route checks
+        run: node scripts/ci-check.mjs
+
+      - name: Deploy Hosting Preview Channel
+        if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: '${{ secrets.GITHUB_TOKEN }}'
+          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_BIRTHDAY_SURPRISE_ITSME }}'
+          projectId: birthday-surprise-itsme
+          expires: 7d

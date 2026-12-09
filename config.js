@@ -31,6 +31,22 @@ window.BIRTHDAY_CONFIG = {
   },
 
   /**
+   * 1B. ROOT "/" PUBLIC SHOWCASE COPY
+   * Shown on "/" (and client-only Try Free mode) while /{id} uses Firestore or person above.
+   */
+  showcasePerson: {
+    name: '',
+    username: 'butterfly_hashira',
+    headline: 'Surprise Your Loved Ones',
+    eyebrow: 'Interactive ASCII Surprise Card',
+    wishes:
+      'Turn favorite photos into living ASCII art that reveals real memories — with WebGL cloth physics, dancing sprites, music, and confetti.',
+    personalMessage:
+      'Want to make one for someone special? Open "Customize & Try Free" below to edit this message, upload photos in your browser, and share a link — completely free.',
+    from: '— Built with love & open source',
+  },
+
+  /**
    * 2. PHOTOS / MEMORY CHAPTERS
    * --------------------------------------------------------------------------
    * Add, remove, or reorder entries here.

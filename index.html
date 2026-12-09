@@ -25,6 +25,9 @@
         <button id="btn-open-surprise" class="intro-btn" type="button">
           Open Surprise &#9834;
         </button>
+        <button id="btn-intro-try" class="intro-try-link" type="button" hidden>
+          &#10024; Customize &amp; Try Free
+        </button>
       </div>
     </div>
 
@@ -149,6 +152,13 @@
               &#9197;
             </button>
           </div>
+
+          <div id="try-cta-bar" class="try-cta-bar" hidden>
+            <button id="btn-open-try" class="try-cta-btn" type="button">
+              &#10024; Customize &amp; Try Free
+            </button>
+            <span id="try-mode-badge" class="try-mode-badge" hidden>Local Custom Draft</span>
+          </div>
         </div>
       </section>
 
@@ -163,5 +173,108 @@
         <p id="status-note" class="status-note" hidden></p>
       </section>
     </main>
+
+    <aside id="try-drawer" class="try-drawer" aria-label="Try Free Client Config" hidden>
+      <div class="try-drawer-head">
+        <div>
+          <p class="eyebrow">Free Browser Studio</p>
+          <h2 class="try-drawer-title">Customize &amp; Share</h2>
+        </div>
+        <button id="btn-close-try" class="nav-btn nav-btn--icon" type="button" aria-label="Close studio">
+          &#10005;
+        </button>
+      </div>
+
+      <p class="try-drawer-note">
+        Saved locally in your browser (no sign-up). Share links encode text &amp; effects in the URL; local uploads preview on your device.
+      </p>
+
+      <form id="try-form" class="try-form">
+        <div class="try-grid">
+          <label class="try-field">
+            <span>Recipient Name</span>
+            <input id="try-name" type="text" placeholder="e.g. Riya (optional)" />
+          </label>
+          <label class="try-field">
+            <span>Headline</span>
+            <input id="try-headline" type="text" placeholder="Happy Birthday" />
+          </label>
+        </div>
+
+        <label class="try-field">
+          <span>Eyebrow Tag</span>
+          <input id="try-eyebrow" type="text" placeholder="A Little Surprise For You" />
+        </label>
+
+        <label class="try-field">
+          <span>Wishes</span>
+          <textarea id="try-wishes" rows="2" placeholder="Warm birthday wishes..."></textarea>
+        </label>
+
+        <label class="try-field">
+          <span>Personal Note</span>
+          <textarea id="try-personal" rows="2" placeholder="Your personal message..."></textarea>
+        </label>
+
+        <label class="try-field">
+          <span>Sign-off</span>
+          <input id="try-from" type="text" placeholder="— Always, Your Name" />
+        </label>
+
+        <div class="try-photos-block">
+          <div class="try-photos-head">
+            <span>Photos (<strong id="try-photo-count">0</strong>)</span>
+            <div class="try-photos-btns">
+              <button id="btn-try-upload" class="nav-btn" type="button">+ Add Photos</button>
+              <button id="btn-try-starter" class="nav-btn" type="button">Starter Art</button>
+            </div>
+            <input id="try-file-input" type="file" accept="image/*" multiple hidden />
+          </div>
+          <div id="try-photo-thumbs" class="try-photo-thumbs"></div>
+        </div>
+
+        <div class="try-grid">
+          <label class="try-field">
+            <span>Photo Reveal (ms)</span>
+            <input id="try-reveal-ms" type="number" min="0" max="30000" step="250" />
+          </label>
+          <label class="try-field">
+            <span>Sprites</span>
+            <select id="try-sprite-preset">
+              <option value="both">Panda + Butterfly</option>
+              <option value="dancing_panda">Dancing Panda</option>
+              <option value="purple_butterfly">Purple Butterfly</option>
+            </select>
+          </label>
+          <label class="try-field">
+            <span>Start Song</span>
+            <select id="try-music-track"></select>
+          </label>
+          <label class="try-field">
+            <span>Clip (sec)</span>
+            <input id="try-music-clip" type="number" min="0" max="600" step="1" />
+          </label>
+        </div>
+
+        <div class="try-checks">
+          <label><input id="try-opt-music" type="checkbox" /> Music</label>
+          <label><input id="try-opt-balloons" type="checkbox" /> Balloons</label>
+          <label><input id="try-opt-confetti" type="checkbox" /> Confetti</label>
+          <label><input id="try-opt-hearts" type="checkbox" /> Hearts</label>
+          <label><input id="try-opt-pandas" type="checkbox" /> Sprites</label>
+          <label><input id="try-opt-cloth" type="checkbox" /> Cloth</label>
+        </div>
+
+        <p id="try-status" class="try-status" hidden></p>
+
+        <div class="try-actions">
+          <button id="btn-try-apply" class="intro-btn try-apply-btn" type="submit">
+            Apply &amp; Preview
+          </button>
+          <button id="btn-try-share" class="nav-btn" type="button">Copy Share Link</button>
+          <button id="btn-try-reset" class="nav-btn" type="button">Reset Demo</button>
+        </div>
+      </form>
+    </aside>
   </body>
 </html>
