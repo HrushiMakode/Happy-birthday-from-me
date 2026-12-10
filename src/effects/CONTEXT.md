@@ -16,3 +16,6 @@ Self-contained Canvas and DOM animation controllers instantiated by `src/viewer/
   - Draws gentle falling red heart particles over the portrait `#hearts-canvas`.
 - `book-glitter.js` — Exports `BookGlitterBurst`, `computeGlitterParticleCount`, and `getGlitterPaletteForPage`:
   - Breaks turning Memory Book pages apart into configurable swirling star/glitter particles (`0–5000`, default `1800` desktop / scaled on `<720px` mobile with `1000` floor when `>= 1000`) across the page rectangle on both `Next` and `Prev`.
+- `fairy-puzzle.js` — Exports `FairyPuzzleOrchestrator`, `generateAmoebaRegions`, `keyOutWhiteBackground`, and `loadKeyedFairySprite`:
+  - Generates `1–12` organic interlocking amoeba-shaped puzzle regions (`generateAmoebaRegions`) and keys out the exterior white background from `user-data/sprite_sheet/fairy/fairy.png` on load.
+  - Runs an overlapping fairy relay (`fairyCount` `1–12`, `fairySpeed` `0.4–3.0x`) where the next fairy flies in **fast** while the current fairy casts wand magic **slow**, then zooms away **fast** until all pieces lock.

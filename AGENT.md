@@ -34,6 +34,7 @@ Read the local `CONTEXT.md` inside any subdirectory before modifying files there
 - `configs/` ([configs/CONTEXT.md](configs/CONTEXT.md)) — Protected `/configs` and `/configs/{id}` dashboard & editor UI (`index.html`, `configs.css`, `configs-app.js`). May import from `../src/shared/*`.
 - `scripts/` ([scripts/CONTEXT.md](scripts/CONTEXT.md)) — Local Node dev server (`dev-server.mjs`) and media manifest scanner (`sync-photos.mjs`).
 - `user-data/` ([user-data/CONTEXT.md](user-data/CONTEXT.md)) — Static media assets under `music/`, `photos/`, and `sprite_sheet/`.
+- `assets/` — Static illustration assets (including `hand.svg` for the animated quill writing hand).
 
 ## Firestore Data Model & Security Invariants
 
@@ -43,7 +44,7 @@ Read the local `CONTEXT.md` inside any subdirectory before modifying files there
 - **Authorized Editors**: `makoderakhi@gmail.com` and `makodehrushikesh@gmail.com` (`AUTHORIZED_EDITOR_EMAILS` in `src/shared/config-utils.js` AND `isAuthorizedEditor()` in `firestore.rules` — **both must stay in sync**).
 - **Security Rules Workflow**: Always delegate edits to `firestore.rules` to the `firestore-rules-author` subagent rather than editing rules directly. Never import `firebase-firestore-pipelines.js` on Firebase `11.1.0` CDN (returns HTTP 404); use `firebase-firestore.js` `getDocs()`.
 - **Photo Resolution Invariant**: `resolveChaptersForConfig()` only auto-populates from `user-data/photos/{username}/` when `configured.length === 0 && cfg.autoPopulateFolder !== false`, so Firestore-uploaded photos never get mixed with default folder photos unless explicitly present in `photos`.
-- **Reserved IDs**: Any new top-level file/folder under root must be added to `RESERVED_IDS` in `src/shared/config-utils.js` so `/{id}` cannot collide with static assets.
+- **Reserved IDs**: Any new top-level file/folder under root (such as `assets`) must be added to `RESERVED_IDS` in `src/shared/config-utils.js` so `/{id}` cannot collide with static assets.
 
 ## Common Commands
 

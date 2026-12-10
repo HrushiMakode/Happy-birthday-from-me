@@ -21,7 +21,7 @@ rules_version = '2';
 //   - id: string (required, must equal configId)
 //   - person: map (required)
 //       Allowed keys: name, username, headline, eyebrow, wishes,
-//                     personalMessage, from
+//                     personalMessage, from, letterStyle
 //       - name: string (optional, <= 160 chars)
 //       - username: string (optional, <= 160 chars)
 //       - headline: string (optional, <= 160 chars)
@@ -29,6 +29,7 @@ rules_version = '2';
 //       - from: string (optional, <= 160 chars)
 //       - wishes: string (optional, <= 2000 chars)
 //       - personalMessage: string (optional, <= 2000 chars)
+//       - letterStyle: string (optional, <= 40 chars, 'parchment' | 'image' | 'minimal')
 //   - photos: list (required, <= 50 items)
 //   - ascii: map (optional, <= 20 keys)
 //   - morph: map (optional, <= 20 keys)
@@ -133,7 +134,10 @@ service cloud.firestore {
           'eyebrow',
           'wishes',
           'personalMessage',
-          'from'
+          'from',
+          'letterStyle',
+          'letterAnimation',
+          'letterHandSize'
         ]) &&
         isValidOptionalMapString(person, 'name', 160) &&
         isValidOptionalMapString(person, 'username', 160) &&
@@ -141,7 +145,15 @@ service cloud.firestore {
         isValidOptionalMapString(person, 'eyebrow', 160) &&
         isValidOptionalMapString(person, 'from', 160) &&
         isValidOptionalMapString(person, 'wishes', 2000) &&
-        isValidOptionalMapString(person, 'personalMessage', 2000);
+        isValidOptionalMapString(person, 'personalMessage', 2000) &&
+        isValidOptionalMapString(person, 'letterStyle', 40) &&
+        (!('letterStyle' in person) ||
+          person.letterStyle in ['parchment', 'image', 'minimal']) &&
+        (!('letterAnimation' in person) || person.letterAnimation is bool) &&
+        (!('letterHandSize' in person) ||
+          ((person.letterHandSize is int || person.letterHandSize is float) &&
+            person.letterHandSize >= 56 &&
+            person.letterHandSize <= 200));
     }
 
     // Validate the full /configs/{configId} document payload

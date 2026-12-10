@@ -9,6 +9,9 @@ import {
   formatTrackTitle,
   isKnownDefaultId,
   mergeConfigWithDefaults,
+  normalizeLetterHandSize,
+  normalizeLetterStyle,
+  normalizeSlideChangeMs,
   parseRoute,
   resolveChaptersForConfig,
   resolveMusicTracks,
@@ -16,6 +19,7 @@ import {
 import { DancingPandasController } from '../effects/dancing-pandas.js';
 import { fetchConfigDoc, fetchUploadedPhoto } from '../shared/firebase-client.js';
 import { HeartsOverlayController } from '../effects/hearts.js';
+import { LetterQuillController } from './letter-quill.js';
 import { MemoryBookController } from './memory-book.js';
 import { MusicPlayer } from './music-player.js';
 
@@ -39,11 +43,17 @@ const confettiCanvasEl = document.getElementById('confetti-canvas');
 const canvas = document.getElementById('ascii-canvas');
 const heartsCanvasEl = document.getElementById('hearts-canvas');
 const portraitWrap = document.querySelector('.portrait-wrap');
+const mobileSwipeHintEl = document.getElementById('mobile-swipe-hint');
 const statusNote = document.getElementById('status-note');
 const messageBlock = document.getElementById('message-block');
 
 const eyebrowEl = document.getElementById('copy-eyebrow');
 const headlineEl = document.getElementById('copy-headline');
+const letterScrollEl = document.getElementById('letter-scroll');
+const letterPaperEl = letterScrollEl ? letterScrollEl.querySelector('.letter-paper') : null;
+const letterHandEl = document.getElementById('letter-hand');
+const letterWaxSealBtn = document.getElementById('letter-wax-seal');
+const letterReplayBtn = document.getElementById('letter-replay-btn');
 const wishesEl = document.getElementById('copy-wishes');
 const personalNoteEl = document.getElementById('personal-note');
 const personalMsgEl = document.getElementById('copy-personal-message');
@@ -53,6 +63,7 @@ const chapterPanelEl = document.getElementById('chapter-panel');
 const chapterTextEl = document.getElementById('chapter-text');
 const chapterLabelEl = document.getElementById('chapter-label');
 const chapterCaptionEl = document.getElementById('chapter-caption');
+const chapterLiveEl = document.getElementById('chapter-live-announcer');
 const chapterNavEl = document.getElementById('chapter-nav');
 const chapterDotsEl = document.getElementById('chapter-dots');
 const btnPrev = document.getElementById('btn-prev');
@@ -67,6 +78,18 @@ const btnOpenBook = document.getElementById('btn-open-book');
 const memoryBookOverlayEl = document.getElementById('memory-book-overlay');
 
 const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const letterQuill = new LetterQuillController({
+  scrollEl: letterScrollEl,
+  paperEl: letterPaperEl,
+  handEl: letterHandEl,
+  waxSealBtn: letterWaxSealBtn,
+  replayBtn: letterReplayBtn,
+  wishesEl,
+  personalMsgEl,
+  fromEl,
+  reducedMotion: prefersReducedMotion,
+});
 
 const imageCache = new Map();
 let activeIndex = 0;
@@ -89,15 +112,26 @@ function applyPersonCopy(cfg) {
   headlineEl.textContent = fullHeadline;
   document.title = fullHeadline;
 
-  wishesEl.textContent = person.wishes || '';
   wishesEl.hidden = !person.wishes;
 
   const hasPersonal = Boolean(person.personalMessage || person.from);
   personalNoteEl.hidden = !hasPersonal;
-  personalMsgEl.textContent = person.personalMessage || '';
   personalMsgEl.hidden = !person.personalMessage;
-  fromEl.textContent = person.from || '';
   fromEl.hidden = !person.from;
+
+  const letterStyle = normalizeLetterStyle(person.letterStyle);
+  letterQuill.configure({
+    style: letterStyle,
+    animated: person.letterAnimation !== false,
+    handSize: normalizeLetterHandSize(person.letterHandSize),
+    wishes: person.wishes || '',
+    personalMessage: person.personalMessage || '',
+    from: person.from || '',
+  });
+
+  if (letterScrollEl) {
+    letterScrollEl.hidden = !person.wishes && !hasPersonal;
+  }
 }
 
 function applyAmbientPalette(chapter, cfg) {
@@ -130,6 +164,7 @@ function hideStatus() {
 function revealMessage() {
   messageBlock.classList.add('is-visible');
   messageBlock.setAttribute('aria-hidden', 'false');
+  letterQuill.playReveal();
 }
 
 function getChapterCacheKey(chapter) {
@@ -175,6 +210,12 @@ function updateChapterUI(chapter, immediate) {
     'aria-label',
     chapter.caption || chapter.label || 'Birthday memory in ASCII art'
   );
+
+  if (chapterLiveEl && !immediate) {
+    const pos = `${activeIndex + 1} of ${chapterDotsEl.querySelectorAll('.chapter-dot').length || 1}`;
+    const details = [chapter.label, chapter.caption].filter(Boolean).join(' — ');
+    chapterLiveEl.textContent = details ? `Memory ${pos}: ${details}` : `Memory ${pos}`;
+  }
 
   const setCopy = () => {
     chapterLabelEl.textContent = chapter.label || '';
@@ -346,6 +387,7 @@ async function init() {
   });
 
   let player = null;
+  let syncBookMusicUI = () => {};
   let onSongTrackChanged = () => {
     celebration.popPartyPoppers();
   };
@@ -365,6 +407,9 @@ async function init() {
         musicTitleEl.textContent = state.track
           ? `${String(state.index + 1).padStart(2, '0')} · ${state.track.title}`
           : '';
+        if (typeof syncBookMusicUI === 'function') {
+          syncBookMusicUI(state);
+        }
       },
     });
     btnMusicToggle.addEventListener('click', () => player.toggle());
@@ -413,10 +458,24 @@ async function init() {
 
   const memoryBookCfg = cfg.memoryBook || {};
   const memoryBookEnabled = memoryBookCfg.enabled !== false && chapters.length > 0;
+  const bookMusicMode = memoryBookCfg.musicMode === 'best_song' ? 'best_song' : 'playlist';
   const viewedSlides = new Set([0]);
   let bookAutoTriggered = false;
   let singleSlideBookTimer = null;
   let memoryBook = null;
+
+  syncBookMusicUI = (state) => {
+    if (!memoryBook || !memoryBook.isOpen || !state) return;
+    const prefix =
+      bookMusicMode === 'best_song'
+        ? 'Best Song: '
+        : `${String(state.index + 1).padStart(2, '0')} · `;
+    memoryBook.setMusicState({
+      text: state.track ? `${prefix}${state.track.title}` : '',
+      isPlaying: state.isPlaying,
+      showNext: bookMusicMode === 'playlist' && state.total > 1,
+    });
+  };
 
   async function openMemoryBookFinale() {
     if (!memoryBook || memoryBook.isOpen) return;
@@ -441,9 +500,9 @@ async function init() {
 
     if (player && resolvedMusic.tracks.length > 0) {
       const len = resolvedMusic.tracks.length;
-      const bestIdx = ((Number(memoryBookCfg.bestSongTrackIndex) || 0) % len + len) % len;
-      player.playTrackAt(bestIdx, { fullSong: true, loop: true }).catch(() => {});
-      memoryBook.setMusicLabel(`Best Song: ${formatTrackTitle(resolvedMusic.tracks[bestIdx])}`);
+      const startIdx = ((Number(memoryBookCfg.bestSongTrackIndex) || 0) % len + len) % len;
+      const loopSingle = bookMusicMode === 'best_song';
+      player.playTrackAt(startIdx, { fullSong: true, loop: loopSingle }).catch(() => {});
     }
   }
 
@@ -457,7 +516,10 @@ async function init() {
       overlayEl: memoryBookOverlayEl,
       chapters,
       config: cfg,
+      spriteManifest,
       reducedMotion: prefersReducedMotion,
+      onMusicToggle: () => player && player.toggle(),
+      onMusicNext: () => player && player.next(true),
       resolveImageUrl: async (ch) => {
         const img = await loadChapterImage(ch, id);
         return img.src;
@@ -532,7 +594,7 @@ async function init() {
     stopAutoPlay();
     isAutoPlaying = true;
     btnAuto.setAttribute('aria-pressed', 'true');
-    const interval = (cfg.slideshow && cfg.slideshow.autoPlayMs) || 5000;
+    const interval = normalizeSlideChangeMs(cfg.slideshow && cfg.slideshow.autoPlayMs);
     autoTimer = window.setInterval(() => {
       if (
         memoryBook &&
@@ -557,6 +619,9 @@ async function init() {
   }
 
   if (hasMultiple) {
+    if (mobileSwipeHintEl) {
+      mobileSwipeHintEl.hidden = false;
+    }
     buildDots(chapters, goToChapter);
     btnPrev.addEventListener('click', () => goToChapter(activeIndex - 1, true));
     btnNext.addEventListener('click', () => goToChapter(activeIndex + 1, true));
@@ -571,8 +636,14 @@ async function init() {
     canvas.addEventListener('dblclick', () => goToChapter(activeIndex + 1, true));
     bindSwipeToSwap(
       stageEl,
-      () => goToChapter(activeIndex + 1, true),
-      () => goToChapter(activeIndex - 1, true)
+      () => {
+        if (mobileSwipeHintEl) mobileSwipeHintEl.classList.add('is-swiped');
+        goToChapter(activeIndex + 1, true);
+      },
+      () => {
+        if (mobileSwipeHintEl) mobileSwipeHintEl.classList.add('is-swiped');
+        goToChapter(activeIndex - 1, true);
+      }
     );
 
     window.addEventListener('keydown', (event) => {
@@ -665,7 +736,7 @@ async function init() {
       startAutoPlay();
     } else if (!hasMultiple && memoryBook && memoryBookEnabled && !bookAutoTriggered) {
       const waitMs = Math.max(
-        (cfg.slideshow && cfg.slideshow.autoPlayMs) || 5000,
+        normalizeSlideChangeMs(cfg.slideshow && cfg.slideshow.autoPlayMs),
         ((cfg.photoReveal && cfg.photoReveal.delayMs) || 2000) + 2500
       );
       singleSlideBookTimer = window.setTimeout(() => {

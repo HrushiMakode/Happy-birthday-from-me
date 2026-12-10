@@ -1,5 +1,13 @@
 import { BookGlitterBurst } from '../effects/book-glitter.js';
-import { buildMemoryBookPages } from '../shared/config-utils.js';
+import { FairyPuzzleOrchestrator } from '../effects/fairy-puzzle.js';
+import {
+  buildMemoryBookPages,
+  normalizeBookPageMs,
+  normalizeFairyCount,
+  normalizeFairySpeed,
+  normalizePuzzlePieces,
+  resolvePuzzlePieceCount,
+} from '../shared/config-utils.js';
 
 function createEl(tag, className, text) {
   const el = document.createElement(tag);
@@ -65,30 +73,42 @@ export class MemoryBookController {
     overlayEl,
     chapters = [],
     config = {},
+    spriteManifest = {},
     resolveImageUrl,
     reducedMotion = false,
     onClose,
+    onMusicToggle,
+    onMusicNext,
   }) {
     this.overlayEl = overlayEl;
     this.chapters = chapters;
     this.config = config;
+    this.spriteManifest = spriteManifest || {};
     this.resolveImageUrl = resolveImageUrl;
     this.reducedMotion = Boolean(reducedMotion);
     this.onClose = typeof onClose === 'function' ? onClose : () => {};
+    this.onMusicToggle = typeof onMusicToggle === 'function' ? onMusicToggle : null;
+    this.onMusicNext = typeof onMusicNext === 'function' ? onMusicNext : null;
 
     this.pages = buildMemoryBookPages(chapters, config);
     this.activeIndex = 0;
     this.isOpen = false;
     this.isAutoFlipping = false;
     this.flipTimer = null;
+    this.fairyDelayTimer = null;
+    this.renderToken = 0;
     this.imageUrls = new Map();
     this.glitterBurst = null;
+    this.fairyPuzzle = null;
 
     this.stageEl = null;
     this.pageHostEl = null;
     this.counterEl = null;
     this.autoBtn = null;
+    this.musicControlsEl = null;
     this.musicLabelEl = null;
+    this.musicToggleBtn = null;
+    this.musicNextBtn = null;
     this.dotsEl = null;
     this.prevBtn = null;
     this.nextBtn = null;
@@ -111,9 +131,23 @@ export class MemoryBookController {
 
     const centerMeta = createEl('div', 'mb-meta');
     this.counterEl = createEl('span', 'mb-counter', 'Cover');
+    this.musicControlsEl = createEl('div', 'mb-music-controls');
+    this.musicControlsEl.hidden = true;
+    this.musicToggleBtn = createEl('button', 'mb-music-mini-btn', '♪ Pause');
+    this.musicToggleBtn.type = 'button';
+    this.musicToggleBtn.addEventListener('click', () => {
+      if (this.onMusicToggle) this.onMusicToggle();
+    });
     this.musicLabelEl = createEl('span', 'mb-music-pill', '');
-    this.musicLabelEl.hidden = true;
-    centerMeta.append(this.counterEl, this.musicLabelEl);
+    this.musicNextBtn = createEl('button', 'mb-music-mini-btn', '⏭');
+    this.musicNextBtn.type = 'button';
+    this.musicNextBtn.title = 'Next song in playlist';
+    this.musicNextBtn.hidden = true;
+    this.musicNextBtn.addEventListener('click', () => {
+      if (this.onMusicNext) this.onMusicNext();
+    });
+    this.musicControlsEl.append(this.musicToggleBtn, this.musicLabelEl, this.musicNextBtn);
+    centerMeta.append(this.counterEl, this.musicControlsEl);
 
     this.autoBtn = createEl('button', 'mb-pill-btn', 'Pause Flip');
     this.autoBtn.type = 'button';
@@ -152,9 +186,16 @@ export class MemoryBookController {
     nav.append(this.prevBtn, this.dotsEl, this.nextBtn);
     const glitterCanvas = createEl('canvas', 'mb-glitter-canvas');
     glitterCanvas.setAttribute('aria-hidden', 'true');
-    this.overlayEl.append(topBar, this.stageEl, nav, glitterCanvas);
+    const fairyCanvas = createEl('canvas', 'mb-fairy-canvas');
+    fairyCanvas.setAttribute('aria-hidden', 'true');
+    this.overlayEl.append(topBar, this.stageEl, nav, glitterCanvas, fairyCanvas);
     this.glitterBurst = new BookGlitterBurst({
       canvas: glitterCanvas,
+      reducedMotion: this.reducedMotion,
+    });
+    this.fairyPuzzle = new FairyPuzzleOrchestrator({
+      overlayCanvas: fairyCanvas,
+      spriteDef: this.spriteManifest.fairy || {},
       reducedMotion: this.reducedMotion,
     });
 
@@ -206,15 +247,55 @@ export class MemoryBookController {
     return spiral;
   }
 
-  renderPhotoFrame(photoData, fallbackText = 'Memory') {
+  renderPhotoFrame(photoData, fallbackText = 'Memory', options = {}) {
     const frame = createEl('figure', 'mb-polaroid');
     const tape = createEl('span', 'mb-washi-tape');
     const inner = createEl('div', 'mb-polaroid-img-wrap');
+    const heart = createEl('span', 'mb-polaroid-heart', '♡');
+    frame.append(tape, inner, heart);
+
+    const mb = (this.config && this.config.memoryBook) || {};
+    const useFairyPuzzle =
+      options.animatePuzzle &&
+      mb.fairyEnabled !== false &&
+      !this.reducedMotion &&
+      this.fairyPuzzle;
+
+    if (useFairyPuzzle) {
+      const puzzleCanvas = createEl('canvas', 'mb-polaroid-puzzle');
+      puzzleCanvas.setAttribute('role', 'img');
+      puzzleCanvas.setAttribute('aria-label', fallbackText);
+      inner.appendChild(puzzleCanvas);
+
+      const token = options.token;
+      const delayMs = options.delayMs || 0;
+      if (photoData) {
+        this.resolveSrcForChapter(photoData).then((src) => {
+          if (!src || !this.isOpen || token !== this.renderToken) return;
+          const runReveal = () => {
+            if (!this.isOpen || token !== this.renderToken) return;
+            this.fairyPuzzle.revealPhoto({
+              puzzleCanvas,
+              imageSrc: src,
+              pieceCount: resolvePuzzlePieceCount(mb.puzzlePieces, mb.fairyCount),
+              fairyCount: normalizeFairyCount(mb.fairyCount),
+              fairySpeed: normalizeFairySpeed(mb.fairySpeed),
+              fairySize: Number(mb.fairySize) || 92,
+              seed: (options.pageIndex || 0) + 1,
+            });
+          };
+          if (delayMs > 0) {
+            this.fairyDelayTimer = window.setTimeout(runReveal, delayMs);
+          } else {
+            runReveal();
+          }
+        });
+      }
+      return frame;
+    }
+
     const img = createEl('img', 'mb-polaroid-img');
     img.alt = fallbackText;
-    const heart = createEl('span', 'mb-polaroid-heart', '♡');
-
-    frame.append(tape, inner, heart);
     inner.appendChild(img);
 
     if (photoData) {
@@ -229,6 +310,17 @@ export class MemoryBookController {
     if (!this.pageHostEl) return;
     const page = this.pages[index];
     if (!page) return;
+
+    this.renderToken += 1;
+    const activeToken = this.renderToken;
+    if (this.fairyDelayTimer !== null) {
+      window.clearTimeout(this.fairyDelayTimer);
+      this.fairyDelayTimer = null;
+    }
+    if (this.fairyPuzzle) {
+      this.fairyPuzzle.stop();
+    }
+    const settleDelay = direction === 'none' ? 90 : 340;
 
     const card = createEl('article', `mb-book-card mb-book-card--${page.type}`);
 
@@ -266,7 +358,12 @@ export class MemoryBookController {
 
       const rightPage = createEl('div', 'mb-spread-half mb-spread-half--right');
       rightPage.append(
-        this.renderPhotoFrame(page.featurePhoto, 'Featured Memory'),
+        this.renderPhotoFrame(page.featurePhoto, 'Featured Memory', {
+          animatePuzzle: this.isOpen,
+          token: activeToken,
+          delayMs: settleDelay,
+          pageIndex: index,
+        }),
         createSvgMarkup(FLOWER_SVG)
       );
 
@@ -288,7 +385,14 @@ export class MemoryBookController {
       leftCol.append(tag, title, caption, dateRow);
 
       const rightCol = createEl('div', 'mb-memory-media');
-      rightCol.appendChild(this.renderPhotoFrame(page, page.title));
+      rightCol.appendChild(
+        this.renderPhotoFrame(page, page.title, {
+          animatePuzzle: this.isOpen,
+          token: activeToken,
+          delayMs: settleDelay,
+          pageIndex: index,
+        })
+      );
 
       card.append(leftCol, rightCol);
     } else if (page.type === 'closing') {
@@ -372,14 +476,52 @@ export class MemoryBookController {
     if (this.nextBtn) this.nextBtn.disabled = index === this.pages.length - 1;
   }
 
-  setMusicLabel(text) {
-    if (!this.musicLabelEl) return;
+  setMusicState({ text, isPlaying = false, showNext = false } = {}) {
+    if (!this.musicControlsEl || !this.musicLabelEl) return;
     if (text) {
       this.musicLabelEl.textContent = `♪ ${text}`;
-      this.musicLabelEl.hidden = false;
+      this.musicToggleBtn.textContent = isPlaying ? '♪ Pause' : '♪ Play';
+      this.musicNextBtn.hidden = !showNext;
+      this.musicControlsEl.hidden = false;
     } else {
-      this.musicLabelEl.hidden = true;
+      this.musicControlsEl.hidden = true;
     }
+  }
+
+  getPageWaitMs(page) {
+    const mb = (this.config && this.config.memoryBook) || {};
+    const baseMs = normalizeBookPageMs(mb.pageDurationMs);
+    if (
+      page &&
+      (page.type === 'intro' || page.type === 'memory') &&
+      mb.fairyEnabled !== false &&
+      !this.reducedMotion &&
+      this.fairyPuzzle
+    ) {
+      const pieces = resolvePuzzlePieceCount(mb.puzzlePieces, mb.fairyCount);
+      const timing = this.fairyPuzzle.computeTiming(pieces, normalizeFairySpeed(mb.fairySpeed));
+      const puzzleHoldMs = Math.round(timing.totalAnimSec * 1000) + 1100;
+      return Math.max(baseMs, puzzleHoldMs);
+    }
+    return baseMs;
+  }
+
+  scheduleNextFlip() {
+    if (this.flipTimer !== null) {
+      window.clearTimeout(this.flipTimer);
+      this.flipTimer = null;
+    }
+    if (!this.isAutoFlipping) return;
+    const waitMs = this.getPageWaitMs(this.pages[this.activeIndex]);
+    this.flipTimer = window.setTimeout(() => {
+      if (!this.isAutoFlipping) return;
+      if (this.activeIndex < this.pages.length - 1) {
+        this.goToPage(this.activeIndex + 1, false);
+        this.scheduleNextFlip();
+      } else {
+        this.stopAutoFlip();
+      }
+    }, waitMs);
   }
 
   goToPage(nextIdx, userInitiated = false) {
@@ -391,7 +533,7 @@ export class MemoryBookController {
     this.renderPage(clamped, direction, prevIndex);
 
     if (userInitiated && this.isAutoFlipping) {
-      this.startAutoFlip();
+      this.scheduleNextFlip();
     }
   }
 
@@ -401,18 +543,10 @@ export class MemoryBookController {
       this.autoBtn.textContent = 'Auto Flip';
       return;
     }
-    const mb = (this.config && this.config.memoryBook) || {};
-    const ms = Math.min(30000, Math.max(1500, Number(mb.pageDurationMs) || 4500));
     this.isAutoFlipping = true;
     this.autoBtn.textContent = 'Pause Flip';
     this.autoBtn.setAttribute('aria-pressed', 'true');
-    this.flipTimer = window.setInterval(() => {
-      if (this.activeIndex < this.pages.length - 1) {
-        this.goToPage(this.activeIndex + 1, false);
-      } else {
-        this.stopAutoFlip();
-      }
-    }, ms);
+    this.scheduleNextFlip();
   }
 
   stopAutoFlip() {
@@ -422,7 +556,7 @@ export class MemoryBookController {
       this.autoBtn.setAttribute('aria-pressed', 'false');
     }
     if (this.flipTimer !== null) {
-      window.clearInterval(this.flipTimer);
+      window.clearTimeout(this.flipTimer);
       this.flipTimer = null;
     }
   }
@@ -447,6 +581,13 @@ export class MemoryBookController {
     if (!this.overlayEl || !this.isOpen) return;
     this.isOpen = false;
     this.stopAutoFlip();
+    if (this.fairyDelayTimer !== null) {
+      window.clearTimeout(this.fairyDelayTimer);
+      this.fairyDelayTimer = null;
+    }
+    if (this.fairyPuzzle) {
+      this.fairyPuzzle.stop();
+    }
     if (this.glitterBurst) {
       this.glitterBurst.clear();
     }

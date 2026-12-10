@@ -48,6 +48,15 @@
   z-index: 40;
 }
 
+.mb-fairy-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 44;
+}
+
 .mb-topbar,
 .mb-nav {
   width: min(1040px, 94vw);
@@ -85,6 +94,32 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.mb-music-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mb-music-controls[hidden] {
+  display: none;
+}
+
+.mb-music-mini-btn {
+  appearance: none;
+  border: 1px solid rgba(216, 180, 248, 0.38);
+  border-radius: 999px;
+  padding: 4px 10px;
+  background: rgba(216, 180, 248, 0.16);
+  color: #f9f2fc;
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  cursor: pointer;
+}
+
+.mb-music-mini-btn:hover {
+  background: rgba(216, 180, 248, 0.28);
 }
 
 .mb-pill-btn,
@@ -522,7 +557,8 @@
   border-radius: 2px;
 }
 
-.mb-polaroid-img {
+.mb-polaroid-img,
+.mb-polaroid-puzzle {
   width: 100%;
   height: 100%;
   object-fit: cover;

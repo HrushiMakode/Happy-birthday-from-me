@@ -31,8 +31,62 @@ export const DEFAULT_MEMORY_BOOK = {
   pageDurationMs: 4500,
   autoPlayPages: true,
   glitterParticles: 1800,
+  musicMode: 'playlist',
   bestSongTrackIndex: 0,
+  fairyEnabled: true,
+  fairyCount: 4,
+  puzzlePieces: 0,
+  fairySpeed: 1,
+  fairySize: 92,
 };
+
+export function normalizePuzzlePieces(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num) || num <= 0) return 0; // 0 = auto-match fairyCount
+  return Math.min(12, Math.max(1, Math.round(num)));
+}
+
+export function normalizeSlideChangeMs(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return 5000;
+  return Math.min(20000, Math.max(100, Math.round(num)));
+}
+
+export function normalizeBookPageMs(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return 4500;
+  return Math.min(30000, Math.max(1500, Math.round(num)));
+}
+
+export function normalizeLetterStyle(val) {
+  const clean = String(val || 'parchment').trim().toLowerCase();
+  if (clean === 'image' || clean === 'minimal') return clean;
+  return 'parchment';
+}
+
+export function normalizeLetterHandSize(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return 104;
+  return Math.min(200, Math.max(56, Math.round(num)));
+}
+
+export function normalizeFairyCount(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return 4;
+  return Math.min(12, Math.max(1, Math.round(num)));
+}
+
+export function resolvePuzzlePieceCount(puzzlePieces, fairyCount) {
+  const pieces = normalizePuzzlePieces(puzzlePieces);
+  if (pieces > 0) return pieces;
+  return normalizeFairyCount(fairyCount);
+}
+
+export function normalizeFairySpeed(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return 1;
+  return Math.min(3, Math.max(0.4, Math.round(num * 100) / 100));
+}
 
 export function buildMemoryBookPages(chapters, cfg) {
   const photos = Array.isArray(chapters) ? chapters : [];
@@ -86,6 +140,7 @@ const RESERVED_IDS = new Set([
   'configs',
   'config',
   'api',
+  'assets',
   'user-data',
   'src',
   'scripts',
@@ -604,6 +659,18 @@ export function buildRootShowcaseConfig(baseConfig, manifest) {
         sc.personalMessage ||
         'Open "Customize & Try Free" below to personalize this message, try your own photos locally, and generate a shareable link.',
       from: sc.from !== undefined ? String(sc.from) : '— Built with love & open source',
+      letterStyle: normalizeLetterStyle(
+        sc.letterStyle !== undefined ? sc.letterStyle : defaults.person && defaults.person.letterStyle
+      ),
+      letterAnimation:
+        sc.letterAnimation !== undefined
+          ? sc.letterAnimation !== false
+          : !(defaults.person && defaults.person.letterAnimation === false),
+      letterHandSize: normalizeLetterHandSize(
+        sc.letterHandSize !== undefined
+          ? sc.letterHandSize
+          : defaults.person && defaults.person.letterHandSize
+      ),
     },
   };
 
@@ -662,6 +729,9 @@ export function encodeShareConfig(configObj) {
       m: String(person.personalMessage || '').slice(0, 1000),
       f: String(person.from || '').slice(0, 120),
       u: String(person.username || '').slice(0, 80),
+      l: normalizeLetterStyle(person.letterStyle),
+      la: person.letterAnimation !== false,
+      hs: normalizeLetterHandSize(person.letterHandSize),
     },
     o: {
       sa: slideshow.startAutoPlay !== false,
@@ -692,6 +762,15 @@ export function encodeShareConfig(configObj) {
         ? Number(memoryBook.glitterParticles)
         : 1800,
       bs: Math.max(0, Number(memoryBook.bestSongTrackIndex) || 0),
+      mm: memoryBook.musicMode === 'best_song' ? 'best_song' : 'playlist',
+      fe: memoryBook.fairyEnabled !== false,
+      fc: normalizeFairyCount(memoryBook.fairyCount),
+      fp: normalizePuzzlePieces(memoryBook.puzzlePieces),
+      fs: normalizeFairySpeed(memoryBook.fairySpeed),
+      fz: Math.min(
+        160,
+        Math.max(48, Number.isFinite(Number(memoryBook.fairySize)) ? Math.round(Number(memoryBook.fairySize)) : 92)
+      ),
       ct: String(memoryBook.coverTitle || '').slice(0, 120),
       iq: String(memoryBook.introQuote || '').slice(0, 320),
       lt: String(memoryBook.closingTitle || '').slice(0, 120),
@@ -733,13 +812,13 @@ export function decodeShareConfig(hashOrToken) {
         personalMessage: String(p.m || ''),
         from: String(p.f || ''),
         username: String(p.u || ''),
+        letterStyle: normalizeLetterStyle(p.l),
+        letterAnimation: p.la !== false,
+        letterHandSize: normalizeLetterHandSize(p.hs),
       },
       slideshow: {
         startAutoPlay: o.sa !== false,
-        autoPlayMs: Math.min(
-          60000,
-          Math.max(1500, Number.isFinite(Number(o.si)) ? Number(o.si) : 5000)
-        ),
+        autoPlayMs: normalizeSlideChangeMs(o.si),
       },
       photoReveal: {
         enabled: o.re !== false,
@@ -775,15 +854,21 @@ export function decodeShareConfig(hashOrToken) {
       memoryBook: {
         enabled: mb.en !== false,
         autoPlayPages: mb.ap !== false,
-        pageDurationMs: Math.min(
-          30000,
-          Math.max(1500, Number.isFinite(Number(mb.pd)) ? Number(mb.pd) : 4500)
-        ),
+        pageDurationMs: normalizeBookPageMs(mb.pd),
         glitterParticles: Math.min(
           5000,
           Math.max(0, Number.isFinite(Number(mb.gb)) ? Math.round(Number(mb.gb)) : 1800)
         ),
         bestSongTrackIndex: Math.max(0, Number(mb.bs) || 0),
+        musicMode: mb.mm === 'best_song' ? 'best_song' : 'playlist',
+        fairyEnabled: mb.fe !== false,
+        fairyCount: normalizeFairyCount(mb.fc),
+        puzzlePieces: normalizePuzzlePieces(mb.fp),
+        fairySpeed: normalizeFairySpeed(mb.fs),
+        fairySize: Math.min(
+          160,
+          Math.max(48, Number.isFinite(Number(mb.fz)) ? Math.round(Number(mb.fz)) : 92)
+        ),
         coverTitle: String(mb.ct || DEFAULT_MEMORY_BOOK.coverTitle),
         introQuote: String(mb.iq || DEFAULT_MEMORY_BOOK.introQuote),
         closingTitle: String(mb.lt || DEFAULT_MEMORY_BOOK.closingTitle),
@@ -875,6 +960,9 @@ export function serializeConfigForFirestore(configObj, id, user) {
       wishes: String(person.wishes || '').slice(0, 2000),
       personalMessage: String(person.personalMessage || '').slice(0, 2000),
       from: String(person.from || '').slice(0, 160),
+      letterStyle: normalizeLetterStyle(person.letterStyle),
+      letterAnimation: person.letterAnimation !== false,
+      letterHandSize: normalizeLetterHandSize(person.letterHandSize),
     },
     photos: photos.slice(0, 50).map((p, idx) => ({
       id: String(p.id || `photo-${idx + 1}`).slice(0, 100),
@@ -900,7 +988,7 @@ export function serializeConfigForFirestore(configObj, id, user) {
       swirlPx: Number(morph.swirlPx) || 0,
     },
     slideshow: {
-      autoPlayMs: Math.min(60000, Math.max(1500, Number(slideshow.autoPlayMs) || 5000)),
+      autoPlayMs: normalizeSlideChangeMs(slideshow.autoPlayMs),
       startAutoPlay: slideshow.startAutoPlay !== false,
     },
     photoReveal: {
@@ -951,10 +1039,7 @@ export function serializeConfigForFirestore(configObj, id, user) {
     memoryBook: {
       enabled: memoryBook.enabled !== false,
       autoPlayPages: memoryBook.autoPlayPages !== false,
-      pageDurationMs: Math.min(
-        30000,
-        Math.max(1500, Number(memoryBook.pageDurationMs) || 4500)
-      ),
+      pageDurationMs: normalizeBookPageMs(memoryBook.pageDurationMs),
       glitterParticles: Math.min(
         5000,
         Math.max(
@@ -965,6 +1050,15 @@ export function serializeConfigForFirestore(configObj, id, user) {
         )
       ),
       bestSongTrackIndex: Math.max(0, Number(memoryBook.bestSongTrackIndex) || 0),
+      musicMode: memoryBook.musicMode === 'best_song' ? 'best_song' : 'playlist',
+      fairyEnabled: memoryBook.fairyEnabled !== false,
+      fairyCount: normalizeFairyCount(memoryBook.fairyCount),
+      puzzlePieces: normalizePuzzlePieces(memoryBook.puzzlePieces),
+      fairySpeed: normalizeFairySpeed(memoryBook.fairySpeed),
+      fairySize: Math.min(
+        160,
+        Math.max(48, Number.isFinite(Number(memoryBook.fairySize)) ? Math.round(Number(memoryBook.fairySize)) : 92)
+      ),
       coverTitle: String(memoryBook.coverTitle || DEFAULT_MEMORY_BOOK.coverTitle).slice(0, 120),
       introQuote: String(memoryBook.introQuote || DEFAULT_MEMORY_BOOK.introQuote).slice(0, 400),
       closingTitle: String(memoryBook.closingTitle || DEFAULT_MEMORY_BOOK.closingTitle).slice(

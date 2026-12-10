@@ -349,6 +349,364 @@ body {
   color: transparent;
 }
 
+.letter-scroll {
+  position: relative;
+  width: 100%;
+  margin-top: 8px;
+}
+
+.letter-scroll[hidden] {
+  display: none;
+}
+
+.letter-stage {
+  position: relative;
+  width: 100%;
+}
+
+.letter-content {
+  position: relative;
+  z-index: 1;
+}
+
+.letter-paper-svg {
+  display: none;
+}
+
+.letter-roll {
+  display: none;
+}
+
+/* Code-based antique asymmetric cracked & torn parchment scroll */
+.letter-scroll[data-style='parchment'] .letter-stage,
+.letter-scroll[data-style='image'] .letter-stage {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 22px;
+  align-items: stretch;
+  padding: 12px 0;
+  filter: drop-shadow(0 18px 34px rgba(0, 0, 0, 0.78));
+}
+
+.letter-scroll[data-style='image'] .letter-stage {
+  grid-template-columns: 0px minmax(0, 1fr) 0px;
+  padding: 0;
+}
+
+.letter-scroll[data-style='parchment'] .letter-roll {
+  display: block;
+  position: relative;
+  z-index: 3;
+  border-radius: 11px;
+  background:
+    repeating-linear-gradient(
+      176deg,
+      rgba(44, 21, 7, 0.14) 0px,
+      rgba(44, 21, 7, 0.14) 2px,
+      transparent 2px,
+      transparent 9px
+    ),
+    linear-gradient(
+      90deg,
+      #422410 0%,
+      #9a6c3b 20%,
+      #e8c691 46%,
+      #b38047 75%,
+      #3d200e 100%
+    );
+  box-shadow:
+    inset 0 7px 11px rgba(42, 20, 8, 0.58),
+    inset 0 -7px 11px rgba(42, 20, 8, 0.58),
+    0 5px 14px rgba(0, 0, 0, 0.48);
+  transition: transform 1.05s cubic-bezier(0.22, 0.86, 0.34, 1);
+  will-change: transform;
+}
+
+/* Asymmetric wood grain offsets, tilt & hand-carved finial proportions */
+.letter-scroll[data-style='parchment'] .letter-roll--left {
+  margin-right: -6px;
+  transform: rotate(-1.35deg) translateY(2px);
+}
+
+.letter-scroll[data-style='parchment'] .letter-roll--right {
+  margin-left: -6px;
+  transform: rotate(1.15deg) translateY(-2px);
+}
+
+.letter-scroll[data-style='parchment'].is-rolled .letter-roll--left {
+  transform: translateX(var(--unroll-half, 140px)) rotate(-1.35deg) translateY(2px);
+}
+
+.letter-scroll[data-style='parchment'].is-rolled .letter-roll--right {
+  transform: translateX(calc(-1 * var(--unroll-half, 140px))) rotate(1.15deg) translateY(-2px);
+}
+
+/* Uneven parchment cuff rolled around each wooden rod */
+.letter-scroll[data-style='parchment'] .letter-roll-cuff {
+  position: absolute;
+  inset: 7px 2px 10px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, rgba(164, 114, 62, 0.45), rgba(240, 210, 160, 0.28), rgba(114, 71, 31, 0.52));
+  clip-path: polygon(0 4%, 100% 0, 96% 97%, 2% 93%);
+  pointer-events: none;
+}
+
+.letter-scroll[data-style='parchment'] .letter-roll::before,
+.letter-scroll[data-style='parchment'] .letter-roll::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 9px;
+  height: 11px;
+  background: linear-gradient(90deg, #2d190c 0%, #6d4628 50%, #241309 100%);
+  border-radius: 3px;
+}
+
+.letter-scroll[data-style='parchment'] .letter-roll--left::before {
+  top: -10px;
+  height: 13px;
+}
+
+.letter-scroll[data-style='parchment'] .letter-roll--left::after {
+  bottom: -8px;
+  height: 9px;
+}
+
+.letter-scroll[data-style='parchment'] .letter-roll--right::before {
+  top: -8px;
+  height: 10px;
+  width: 10px;
+}
+
+.letter-scroll[data-style='parchment'] .letter-roll--right::after {
+  bottom: -11px;
+  height: 12px;
+}
+
+.letter-scroll[data-style='parchment'] .letter-paper {
+  position: relative;
+  padding: 25px 26px 24px;
+  clip-path: inset(-140px -140px -40px -40px);
+  transition: clip-path 1.05s cubic-bezier(0.22, 0.86, 0.34, 1);
+  will-change: clip-path;
+}
+
+.letter-scroll[data-style='image'] .letter-paper {
+  transition: clip-path 1.05s cubic-bezier(0.22, 0.86, 0.34, 1);
+  clip-path: inset(-140px -140px -40px -40px);
+}
+
+.letter-scroll[data-style='parchment'].is-rolled .letter-paper,
+.letter-scroll[data-style='image'].is-rolled .letter-paper {
+  clip-path: inset(0 50% 0 50%);
+}
+
+.letter-scroll[data-style='parchment'] .letter-paper-svg {
+  display: block;
+  position: absolute;
+  inset: -6px -4px -8px -4px;
+  width: calc(100% + 8px);
+  height: calc(100% + 14px);
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* Handwritten calligraphy & sepia ink reveal */
+.letter-scroll[data-style='parchment'] .wishes,
+.letter-scroll[data-style='image'] .wishes {
+  margin: 0;
+  font-family: 'Caveat', var(--font-display), cursive;
+  font-weight: 600;
+  font-size: clamp(1.3rem, 1.9vw, 1.52rem);
+  line-height: 1.32;
+  color: #271307;
+  text-shadow: 0 1px 0 rgba(255, 245, 224, 0.4);
+}
+
+.letter-scroll[data-style='parchment'] .personal-note,
+.letter-scroll[data-style='image'] .personal-note {
+  margin: 10px 0 0;
+  padding: 10px 0 0;
+  border-left: 0;
+  border-bottom: 0;
+  border-top: 1px dashed rgba(86, 46, 18, 0.36);
+}
+
+.letter-scroll[data-style='parchment'] .personal-message,
+.letter-scroll[data-style='image'] .personal-message {
+  font-family: 'Caveat', var(--font-display), cursive;
+  font-weight: 500;
+  font-size: clamp(1.12rem, 1.5vw, 1.28rem);
+  line-height: 1.34;
+  color: #361b0c;
+}
+
+.letter-scroll[data-style='parchment'] .personal-from,
+.letter-scroll[data-style='image'] .personal-from {
+  margin-top: 6px;
+  text-align: right;
+  font-family: 'Caveat', var(--font-display), cursive;
+  font-weight: 700;
+  font-size: clamp(1.18rem, 1.55vw, 1.34rem);
+  color: #4b2510;
+}
+
+/* Word + character spans used when quill handwriting animates */
+.ink-word {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.ink-char {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(1px);
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+
+.ink-char.is-inked {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Writing Hand + Pen overlay from assets/hand.svg (pen nib at 8.13%, 76.76%) */
+.letter-hand {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 6;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.22s ease;
+  will-change: transform, opacity;
+}
+
+.letter-hand.is-writing {
+  opacity: 1;
+}
+
+.letter-nib-glow {
+  position: absolute;
+  top: -3px;
+  left: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(66, 28, 7, 0.72) 0%, rgba(139, 74, 27, 0) 75%);
+  pointer-events: none;
+}
+
+.letter-hand-img {
+  display: block;
+  width: var(--letter-hand-size, 104px);
+  height: var(--letter-hand-size, 104px);
+  max-width: none;
+  transform: translate(-8.13%, -76.76%);
+  transform-origin: 8.13% 76.76%;
+  clip-path: inset(2%);
+  filter: sepia(0.28) contrast(1.06) drop-shadow(3px 8px 6px rgba(26, 11, 2, 0.36));
+  user-select: none;
+}
+
+/* Crimson wax seal centered when scroll is rolled closed */
+.letter-wax-seal {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 7;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%) scale(0.4);
+  border-radius: 50%;
+  border: 2px solid rgba(255, 208, 172, 0.45);
+  background: radial-gradient(circle at 32% 30%, #d93f3b 0%, #9b1c19 64%, #5e0c0a 100%);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65), inset 0 2px 5px rgba(255, 195, 180, 0.35);
+  color: #f6c98e;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease, transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.letter-scroll.is-rolled .letter-wax-seal {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.letter-wax-stamp {
+  font-size: 1rem;
+  line-height: 1;
+  text-shadow: 0 1px 2px rgba(45, 4, 4, 0.8);
+}
+
+.letter-controls {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+.letter-mini-btn {
+  appearance: none;
+  border: 1px solid rgba(226, 182, 118, 0.26);
+  background: rgba(34, 20, 10, 0.55);
+  color: rgba(242, 211, 165, 0.82);
+  font-family: var(--font-sans);
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.letter-mini-btn:hover {
+  background: rgba(88, 50, 20, 0.72);
+  border-color: rgba(240, 202, 146, 0.5);
+  color: #fff2db;
+}
+
+.letter-scroll[data-style='minimal'] .letter-wax-seal,
+.letter-scroll[data-style='minimal'] .letter-controls {
+  display: none;
+}
+
+/* Optional rottern-latter.png scroll image mode */
+.letter-scroll[data-style='image'] .letter-paper {
+  position: relative;
+  min-height: 245px;
+  max-height: 340px;
+  overflow-y: auto;
+  padding: 48px 72px 48px;
+  background:
+    url('/assets/rottern-latter-web.png') center / 100% 100% no-repeat,
+    linear-gradient(165deg, #ead0a1 0%, #dcba83 52%, #c99d62 100%);
+  border-radius: 10px;
+  filter: drop-shadow(0 18px 34px rgba(0, 0, 0, 0.72));
+}
+
+@media (max-width: 600px) {
+  .letter-scroll[data-style='image'] .letter-paper {
+    min-height: 210px;
+    padding: 36px 52px;
+  }
+
+  .letter-hand-img {
+    width: clamp(56px, calc(var(--letter-hand-size, 104px) * 0.78), var(--letter-hand-size, 104px));
+    height: clamp(56px, calc(var(--letter-hand-size, 104px) * 0.78), var(--letter-hand-size, 104px));
+  }
+}
+
+/* Minimal dark fallback mode */
+.letter-scroll[data-style='minimal'] .letter-paper {
+  padding: 0;
+}
+
 .wishes {
   margin: 4px 0 0;
   font-family: var(--font-sans);
@@ -505,10 +863,106 @@ body {
 .portrait-wrap {
   position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 12px;
   width: 100%;
   min-height: 320px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.mobile-swipe-hint {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 214, 165, 0.26);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 234, 214, 0.88);
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  user-select: none;
+  transition: opacity 0.4s ease;
+}
+
+.mobile-swipe-hint[hidden] {
+  display: none !important;
+}
+
+.mobile-swipe-hint.is-swiped {
+  opacity: 0.62;
+}
+
+.swipe-hint-gesture {
+  display: inline-block;
+  font-size: 0.96rem;
+  animation: swipeFingerGlide 2.2s ease-in-out infinite;
+}
+
+.mobile-swipe-hint.is-swiped .swipe-hint-gesture {
+  animation: none;
+}
+
+@keyframes swipeFingerGlide {
+  0%,
+  100% {
+    transform: translateX(-5px) rotate(-6deg);
+  }
+  50% {
+    transform: translateX(6px) rotate(6deg);
+  }
+}
+
+.nav-btn:focus-visible,
+.chapter-dot:focus-visible,
+.letter-mini-btn:focus-visible,
+.letter-wax-seal:focus-visible {
+  outline: 2px solid #ffd6a5;
+  outline-offset: 3px;
+}
+
+@media (max-width: 860px), (hover: none) and (pointer: coarse) {
+  .mobile-swipe-hint {
+    display: inline-flex;
+  }
+
+  .nav-btn {
+    min-height: 40px;
+    min-width: 40px;
+    padding: 8px 13px;
+  }
+
+  .chapter-dot {
+    position: relative;
+  }
+
+  .chapter-dot::after {
+    content: '';
+    position: absolute;
+    inset: -12px -8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .swipe-hint-gesture {
+    animation: none;
+  }
 }
 
 .ambient-glow {

@@ -9,7 +9,14 @@ import {
   isAuthorizedEditorEmail,
   isValidConfigId,
   mergeConfigWithDefaults,
+  normalizeBookPageMs,
+  normalizeFairyCount,
+  normalizeFairySpeed,
+  normalizeLetterHandSize,
+  normalizeLetterStyle,
   normalizePhotoSrc,
+  normalizePuzzlePieces,
+  normalizeSlideChangeMs,
   normalizeStopsToHex,
   normalizeStopsToRgb,
   parseRoute,
@@ -75,6 +82,9 @@ const eyebrowInput = document.getElementById('person-eyebrow');
 const wishesInput = document.getElementById('person-wishes');
 const messageInput = document.getElementById('person-message');
 const fromInput = document.getElementById('person-from');
+const letterStyleSelect = document.getElementById('person-letter-style');
+const letterHandSizeInput = document.getElementById('person-letter-hand-size');
+const letterAnimToggle = document.getElementById('person-letter-animation');
 
 const photosListEl = document.getElementById('photos-list');
 const photoCountEl = document.getElementById('photo-count');
@@ -116,7 +126,13 @@ const optCharset = document.getElementById('opt-charset');
 
 const optBookEnabled = document.getElementById('opt-book-enabled');
 const optBookAutoplay = document.getElementById('opt-book-autoplay');
+const optBookFairyEnabled = document.getElementById('opt-book-fairy-enabled');
+const optBookMusicMode = document.getElementById('opt-book-music-mode');
 const optBookBestSong = document.getElementById('opt-book-best-song');
+const optBookFairyCount = document.getElementById('opt-book-fairy-count');
+const optBookPuzzlePieces = document.getElementById('opt-book-puzzle-pieces');
+const optBookFairySpeed = document.getElementById('opt-book-fairy-speed');
+const optBookFairySize = document.getElementById('opt-book-fairy-size');
 const optBookPageMs = document.getElementById('opt-book-page-ms');
 const optBookGlitter = document.getElementById('opt-book-glitter');
 const optBookCoverTitle = document.getElementById('opt-book-cover-title');
@@ -638,6 +654,15 @@ function populateForm() {
   wishesInput.value = person.wishes || '';
   messageInput.value = person.personalMessage || '';
   fromInput.value = person.from || '';
+  if (letterStyleSelect) {
+    letterStyleSelect.value = normalizeLetterStyle(person.letterStyle);
+  }
+  if (letterHandSizeInput) {
+    letterHandSizeInput.value = normalizeLetterHandSize(person.letterHandSize);
+  }
+  if (letterAnimToggle) {
+    letterAnimToggle.checked = person.letterAnimation !== false;
+  }
 
   const music = stateConfig.music || {};
   const memoryBook = stateConfig.memoryBook || {};
@@ -681,7 +706,7 @@ function populateForm() {
 
   optRevealDelay.value = photoReveal.delayMs ?? 2000;
   optRevealFade.value = photoReveal.fadeDurationMs ?? 600;
-  optAutoplayMs.value = slideshow.autoPlayMs || 5000;
+  optAutoplayMs.value = normalizeSlideChangeMs(slideshow.autoPlayMs);
   optMorphMs.value = morph.durationMs || 1350;
   optMorphSwirl.value = morph.swirlPx ?? 32;
   optBrightness.value = ascii.brightness ?? 1.08;
@@ -692,7 +717,15 @@ function populateForm() {
 
   optBookEnabled.checked = memoryBook.enabled !== false;
   optBookAutoplay.checked = memoryBook.autoPlayPages !== false;
-  optBookPageMs.value = memoryBook.pageDurationMs || 4500;
+  optBookFairyEnabled.checked = memoryBook.fairyEnabled !== false;
+  optBookMusicMode.value = memoryBook.musicMode === 'best_song' ? 'best_song' : 'playlist';
+  optBookFairyCount.value = normalizeFairyCount(memoryBook.fairyCount);
+  optBookPuzzlePieces.value = String(normalizePuzzlePieces(memoryBook.puzzlePieces));
+  optBookFairySpeed.value = normalizeFairySpeed(memoryBook.fairySpeed);
+  optBookFairySize.value = Number.isFinite(Number(memoryBook.fairySize))
+    ? Number(memoryBook.fairySize)
+    : 92;
+  optBookPageMs.value = normalizeBookPageMs(memoryBook.pageDurationMs);
   optBookGlitter.value = Number.isFinite(Number(memoryBook.glitterParticles))
     ? Number(memoryBook.glitterParticles)
     : 1800;
@@ -722,6 +755,11 @@ function buildUpdatedConfig() {
       wishes: wishesInput.value,
       personalMessage: messageInput.value,
       from: fromInput.value,
+      letterStyle: letterStyleSelect ? normalizeLetterStyle(letterStyleSelect.value) : 'parchment',
+      letterHandSize: normalizeLetterHandSize(
+        letterHandSizeInput ? letterHandSizeInput.value : 104
+      ),
+      letterAnimation: letterAnimToggle ? letterAnimToggle.checked : true,
     },
     photos: activePhotos.map((p) => ({
       id: p.id,
@@ -782,7 +820,7 @@ function buildUpdatedConfig() {
     },
     slideshow: {
       ...(stateConfig.slideshow || {}),
-      autoPlayMs: Math.min(60000, Math.max(1500, Number(optAutoplayMs.value) || 5000)),
+      autoPlayMs: normalizeSlideChangeMs(optAutoplayMs.value),
       startAutoPlay: optAutoplay.checked,
     },
     photoReveal: {
@@ -793,7 +831,19 @@ function buildUpdatedConfig() {
     memoryBook: {
       enabled: optBookEnabled.checked,
       autoPlayPages: optBookAutoplay.checked,
-      pageDurationMs: Math.min(30000, Math.max(1500, Number(optBookPageMs.value) || 4500)),
+      fairyEnabled: optBookFairyEnabled.checked,
+      musicMode: optBookMusicMode.value === 'best_song' ? 'best_song' : 'playlist',
+      fairyCount: normalizeFairyCount(optBookFairyCount.value),
+      puzzlePieces: normalizePuzzlePieces(optBookPuzzlePieces.value),
+      fairySpeed: normalizeFairySpeed(optBookFairySpeed.value),
+      fairySize: Math.min(
+        160,
+        Math.max(
+          48,
+          Number.isFinite(Number(optBookFairySize.value)) ? Math.round(Number(optBookFairySize.value)) : 92
+        )
+      ),
+      pageDurationMs: normalizeBookPageMs(optBookPageMs.value),
       glitterParticles: Math.min(
         5000,
         Math.max(

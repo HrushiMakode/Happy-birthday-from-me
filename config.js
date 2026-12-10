@@ -28,6 +28,9 @@ window.BIRTHDAY_CONFIG = {
     personalMessage:
       'Thank you for every memory we have shared over the years. Hover or tap the portrait to make waves through each moment.',
     from: '— With love',
+    letterStyle: 'parchment', // 'parchment' (code antique scroll) | 'image' (rottern-latter) | 'minimal'
+    letterAnimation: true, // unroll scroll + hand/quill writing animation
+    letterHandSize: 104, // pixel size of assets/hand.svg while writing (56 - 200)
   },
 
   /**
@@ -44,6 +47,9 @@ window.BIRTHDAY_CONFIG = {
     personalMessage:
       'Want to make one for someone special? Open "Customize & Try Free" below to edit this message, upload photos in your browser, and share a link — completely free.',
     from: '— Built with love & open source',
+    letterStyle: 'parchment',
+    letterAnimation: true,
+    letterHandSize: 104,
   },
 
   /**
@@ -247,7 +253,13 @@ window.BIRTHDAY_CONFIG = {
     pageDurationMs: 4500,
     autoPlayPages: true,
     glitterParticles: 1800, // Configurable glitter particle count per page flip (0–5000)
-    bestSongTrackIndex: 0, // Favorite song from selected category played in full when the Memory Book opens
+    musicMode: 'playlist', // 'playlist' (whole category playlist) | 'best_song' (single looped track)
+    bestSongTrackIndex: 0, // Starting/favorite song index from selected music category
+    fairyEnabled: true, // Fairies overlap turns casting wand magic on amoeba puzzle pieces
+    fairyCount: 4, // Number of fairies (1–12); when puzzlePieces is 0, also sets piece count
+    puzzlePieces: 0, // 0 = Auto (matches fairyCount), or fixed: 2 | 3 | 4 | 6 | 8 | 9 | 12
+    fairySpeed: 1, // Animation speed multiplier (0.4 = slower, 3.0 = faster)
+    fairySize: 92, // Base fairy size in px (48–160, scales by screen)
   },
 
   animation: {

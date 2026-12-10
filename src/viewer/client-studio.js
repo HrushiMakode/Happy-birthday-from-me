@@ -5,6 +5,13 @@ import {
   formatTrackTitle,
   getMusicCategories,
   mergeClientDraftConfig,
+  normalizeBookPageMs,
+  normalizeFairyCount,
+  normalizeFairySpeed,
+  normalizeLetterHandSize,
+  normalizeLetterStyle,
+  normalizePuzzlePieces,
+  normalizeSlideChangeMs,
   resolveChaptersForConfig,
   resolveMusicTracks,
 } from '../shared/config-utils.js';
@@ -92,6 +99,8 @@ export function initClientStudio({
   const wishesInput = document.getElementById('try-wishes');
   const personalInput = document.getElementById('try-personal');
   const fromInput = document.getElementById('try-from');
+  const letterStyleSelect = document.getElementById('try-letter-style');
+  const letterHandSizeInput = document.getElementById('try-letter-hand-size');
 
   const photoCountEl = document.getElementById('try-photo-count');
   const btnTryUpload = document.getElementById('btn-try-upload');
@@ -99,19 +108,27 @@ export function initClientStudio({
   const fileInput = document.getElementById('try-file-input');
   const thumbsEl = document.getElementById('try-photo-thumbs');
 
-  const slideSecInput = document.getElementById('try-slide-sec');
+  const slideMsInput = document.getElementById('try-slide-ms');
   const revealMsInput = document.getElementById('try-reveal-ms');
   const spritePresetSelect = document.getElementById('try-sprite-preset');
   const spriteRoamSelect = document.getElementById('try-sprite-roam');
   const musicCategorySelect = document.getElementById('try-music-category');
   const musicTrackSelect = document.getElementById('try-music-track');
   const musicClipInput = document.getElementById('try-music-clip');
+  const bookMusicModeSelect = document.getElementById('try-book-music-mode');
   const bestSongSelect = document.getElementById('try-best-song');
   const bookTitleInput = document.getElementById('try-book-title');
+  const bookFairyCountInput = document.getElementById('try-book-fairy-count');
+  const bookPuzzleSelect = document.getElementById('try-book-puzzle');
+  const bookFairySpeedInput = document.getElementById('try-book-fairy-speed');
+  const bookPageMsInput = document.getElementById('try-book-page-ms');
   const bookGlitterInput = document.getElementById('try-book-glitter');
 
   const optAutoplay = document.getElementById('try-opt-autoplay');
+  const optLetterAnim = document.getElementById('try-opt-letter-anim');
   const optBook = document.getElementById('try-opt-book');
+  const optBookAutoplay = document.getElementById('try-opt-book-autoplay');
+  const optFairy = document.getElementById('try-opt-fairy');
   const optMusic = document.getElementById('try-opt-music');
   const optBalloons = document.getElementById('try-opt-balloons');
   const optConfetti = document.getElementById('try-opt-confetti');
@@ -250,11 +267,16 @@ export function initClientStudio({
       ? 'Thank you for every memory we have shared. Click or drag the portrait to play with the moment.'
       : person.personalMessage || '';
     fromInput.value = isShowcase ? '— With love' : person.from || '';
+    if (letterStyleSelect) {
+      letterStyleSelect.value = normalizeLetterStyle(person.letterStyle);
+    }
+    if (letterHandSizeInput) {
+      letterHandSizeInput.value = normalizeLetterHandSize(person.letterHandSize);
+    }
 
-    const slideMs = Number.isFinite(Number(slideshow.autoPlayMs))
-      ? Number(slideshow.autoPlayMs)
-      : 5000;
-    slideSecInput.value = Math.max(2, Math.round(slideMs / 1000));
+    if (slideMsInput) {
+      slideMsInput.value = normalizeSlideChangeMs(slideshow.autoPlayMs);
+    }
     revealMsInput.value = Number.isFinite(Number(reveal.delayMs)) ? Number(reveal.delayMs) : 2000;
     spritePresetSelect.value = pandas.spritePreset || 'both';
     spriteRoamSelect.value = pandas.roamArea === 'portrait' ? 'portrait' : 'viewport';
@@ -263,6 +285,21 @@ export function initClientStudio({
     populateTracks(activeCat, music.startTrackIndex || 0, memoryBook.bestSongTrackIndex || 0);
     if (bookTitleInput) {
       bookTitleInput.value = memoryBook.coverTitle || 'A Little Book of Memories';
+    }
+    if (bookMusicModeSelect) {
+      bookMusicModeSelect.value = memoryBook.musicMode === 'best_song' ? 'best_song' : 'playlist';
+    }
+    if (bookFairyCountInput) {
+      bookFairyCountInput.value = normalizeFairyCount(memoryBook.fairyCount);
+    }
+    if (bookPuzzleSelect) {
+      bookPuzzleSelect.value = String(normalizePuzzlePieces(memoryBook.puzzlePieces));
+    }
+    if (bookFairySpeedInput) {
+      bookFairySpeedInput.value = normalizeFairySpeed(memoryBook.fairySpeed);
+    }
+    if (bookPageMsInput) {
+      bookPageMsInput.value = normalizeBookPageMs(memoryBook.pageDurationMs);
     }
     if (bookGlitterInput) {
       bookGlitterInput.value = Number.isFinite(Number(memoryBook.glitterParticles))
@@ -274,7 +311,10 @@ export function initClientStudio({
       : 10;
 
     optAutoplay.checked = slideshow.startAutoPlay !== false;
+    if (optLetterAnim) optLetterAnim.checked = person.letterAnimation !== false;
     if (optBook) optBook.checked = memoryBook.enabled !== false;
+    if (optBookAutoplay) optBookAutoplay.checked = memoryBook.autoPlayPages !== false;
+    if (optFairy) optFairy.checked = memoryBook.fairyEnabled !== false;
     optMusic.checked = music.enabled !== false;
     optBalloons.checked = celebration.balloonsEnabled !== false;
     optConfetti.checked = celebration.confettiOnPhotoChange !== false;
@@ -295,15 +335,17 @@ export function initClientStudio({
         wishes: wishesInput.value.trim(),
         personalMessage: personalInput.value.trim(),
         from: fromInput.value.trim(),
+        letterStyle: letterStyleSelect ? normalizeLetterStyle(letterStyleSelect.value) : 'parchment',
+        letterHandSize: normalizeLetterHandSize(
+          letterHandSizeInput ? letterHandSizeInput.value : 104
+        ),
+        letterAnimation: optLetterAnim ? optLetterAnim.checked : true,
         username: (starter.person && starter.person.username) || '',
       },
       photos: workingPhotos,
       slideshow: {
         startAutoPlay: optAutoplay.checked,
-        autoPlayMs: Math.min(
-          60000,
-          Math.max(1500, Math.round((Number(slideSecInput.value) || 5) * 1000))
-        ),
+        autoPlayMs: normalizeSlideChangeMs(slideMsInput ? slideMsInput.value : 5000),
       },
       photoReveal: {
         enabled: true,
@@ -330,6 +372,16 @@ export function initClientStudio({
       },
       memoryBook: {
         enabled: optBook ? optBook.checked : true,
+        autoPlayPages: optBookAutoplay ? optBookAutoplay.checked : true,
+        pageDurationMs: normalizeBookPageMs(bookPageMsInput ? bookPageMsInput.value : 4500),
+        musicMode:
+          bookMusicModeSelect && bookMusicModeSelect.value === 'best_song'
+            ? 'best_song'
+            : 'playlist',
+        fairyEnabled: optFairy ? optFairy.checked : true,
+        fairyCount: bookFairyCountInput ? normalizeFairyCount(bookFairyCountInput.value) : 4,
+        puzzlePieces: bookPuzzleSelect ? normalizePuzzlePieces(bookPuzzleSelect.value) : 0,
+        fairySpeed: bookFairySpeedInput ? normalizeFairySpeed(bookFairySpeedInput.value) : 1,
         glitterParticles: bookGlitterInput
           ? Math.min(
               5000,

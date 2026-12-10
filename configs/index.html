@@ -179,10 +179,44 @@
               <textarea id="person-message" class="input textarea" rows="3"></textarea>
             </label>
 
-            <label class="field field--half">
-              <span class="field-label">Sign-off (<code>from</code>)</span>
-              <input id="person-from" class="input" type="text" placeholder="— With love" />
-            </label>
+            <div class="field-grid">
+              <label class="field">
+                <span class="field-label">Sign-off (<code>from</code>)</span>
+                <input id="person-from" class="input" type="text" placeholder="— With love" />
+              </label>
+
+              <label class="field">
+                <span class="field-label">Letter Style (<code>letterStyle</code>)</span>
+                <select id="person-letter-style" class="input">
+                  <option value="parchment">Antique Scroll (Code Parchment)</option>
+                  <option value="image">Vintage Scroll Image (Painted Parchment)</option>
+                  <option value="minimal">Minimal Dark (Original Obsidian)</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="field-grid">
+              <label class="field">
+                <span class="field-label">Writing Hand Size (px)</span>
+                <input
+                  id="person-letter-hand-size"
+                  class="input"
+                  type="number"
+                  min="56"
+                  max="200"
+                  step="4"
+                  placeholder="104"
+                />
+              </label>
+
+              <label class="check-card">
+                <input id="person-letter-animation" type="checkbox" />
+                <span>
+                  <strong>Animate Scroll &amp; Quill Writing</strong>
+                  <small>Unroll the scroll horizontally and write messages live with hand SVG</small>
+                </span>
+              </label>
+            </div>
           </section>
 
           <section class="card" aria-labelledby="sec-photos">
@@ -364,8 +398,8 @@
               </label>
 
               <label class="field">
-                <span class="field-label">Autoplay Interval (ms)</span>
-                <input id="opt-autoplay-ms" class="input" type="number" min="1500" step="250" />
+                <span class="field-label">Slide Change / Autoplay Interval (ms)</span>
+                <input id="opt-autoplay-ms" class="input" type="number" min="100" max="20000" step="100" />
               </label>
 
               <label class="field">
@@ -441,7 +475,7 @@
               </p>
             </div>
 
-            <div class="grid-2">
+            <div class="grid-3">
               <label class="toggle-field">
                 <input id="opt-book-enabled" type="checkbox" />
                 <span>Open "A Little Book of Memories" after slideshow</span>
@@ -451,12 +485,75 @@
                 <input id="opt-book-autoplay" type="checkbox" />
                 <span>Auto-turn scrapbook pages smoothly</span>
               </label>
+
+              <label class="toggle-field">
+                <input id="opt-book-fairy-enabled" type="checkbox" />
+                <span>Fairy magic amoeba puzzle photo reveal</span>
+              </label>
             </div>
 
             <div class="grid-4">
               <label class="field">
-                <span class="field-label">Best / Finale Song (from category)</span>
+                <span class="field-label">Finale Music Mode</span>
+                <select id="opt-book-music-mode" class="input">
+                  <option value="playlist">Full Category Playlist (Sequential)</option>
+                  <option value="best_song">Single Best Song (Loop)</option>
+                </select>
+              </label>
+
+              <label class="field">
+                <span class="field-label">Start / Best Song (from category)</span>
                 <select id="opt-book-best-song" class="input"></select>
+              </label>
+
+              <label class="field">
+                <span class="field-label">Fairy Count (1–12)</span>
+                <input
+                  id="opt-book-fairy-count"
+                  class="input"
+                  type="number"
+                  min="1"
+                  max="12"
+                  step="1"
+                />
+              </label>
+
+              <label class="field">
+                <span class="field-label">Amoeba Puzzle Pieces</span>
+                <select id="opt-book-puzzle-pieces" class="input">
+                  <option value="0">Auto (Matches Fairy Count)</option>
+                  <option value="2">2 Pieces</option>
+                  <option value="3">3 Pieces</option>
+                  <option value="4">4 Pieces</option>
+                  <option value="6">6 Pieces</option>
+                  <option value="8">8 Pieces</option>
+                  <option value="9">9 Pieces</option>
+                  <option value="12">12 Pieces</option>
+                </select>
+              </label>
+
+              <label class="field">
+                <span class="field-label">Fairy Magic Speed (0.4–3.0x)</span>
+                <input
+                  id="opt-book-fairy-speed"
+                  class="input"
+                  type="number"
+                  min="0.4"
+                  max="3"
+                  step="0.1"
+                />
+              </label>
+
+              <label class="field">
+                <span class="field-label">Fairy Size (px)</span>
+                <input
+                  id="opt-book-fairy-size"
+                  class="input"
+                  type="number"
+                  min="48"
+                  max="160"
+                  step="4"
+                />
               </label>
 
               <label class="field">

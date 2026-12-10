@@ -4,7 +4,8 @@ Drives the public birthday surprise UI declared in root `index.html`.
 
 ## Files
 
-- `viewer.css` — Layout and styling for the `#intro-overlay`, left message/navigation panel (`#message-block`), right `#portrait-wrap`, `#ascii-canvas`, `#cloth-canvas`, `#hearts-canvas`, `#panda-canvas`, top `#balloon-bar`, bottom-corner `#popper-bar`, `#music-bar`, and Not Found state.
+- `viewer.css` — Layout and styling for the `#intro-overlay`, left message/navigation panel (`#message-block`, with `#letter-scroll` supporting `data-style="parchment" | "image" | "minimal"`, asymmetric cracked SVG parchment, and two-roller unroll animation), right `#portrait-wrap`, `#ascii-canvas`, `#cloth-canvas`, `#hearts-canvas`, `#panda-canvas`, top `#balloon-bar`, bottom-corner `#popper-bar`, `#music-bar`, and Not Found state.
+- `letter-quill.js` — Exports `LetterQuillController` and `populateInkSpans`: splits Wishes / Personal Message / Sign-off into non-reflowing character spans, unrolls `#letter-scroll` from center with a crimson wax seal, and animates `/assets/hand.svg` along exact DOM letter coordinates.
 - `app.js` — Main viewer entrypoint (`<script type="module" src="/src/viewer/app.js">`):
   - Resolves route via `parseRoute()`, fetches `configs/{id}` from Firestore (or shows `Wish Not Found` for invalid/unknown non-default IDs).
   - Hydrates Firestore `uploads/{uploadId}` data URLs with caching.

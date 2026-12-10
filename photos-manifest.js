@@ -50,6 +50,12 @@ window.SPRITE_MANIFEST = {
     "rows": 4,
     "totalFrames": 24
   },
+  "fairy": {
+    "src": "/user-data/sprite_sheet/fairy/fairy.png",
+    "cols": 6,
+    "rows": 4,
+    "totalFrames": 24
+  },
   "purple_butterfly": {
     "src": "/user-data/sprite_sheet/purple_butterfly/Realistic%20Purple%20Butterfly%20Flapping%20Sprite%20Sheet.png",
     "cols": 6,
