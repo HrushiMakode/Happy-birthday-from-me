@@ -6,7 +6,7 @@ Self-contained Canvas and DOM animation controllers instantiated by `src/viewer/
 
 - `celebration.js` — Exports `CelebrationController`:
   - Renders top row of interactive floating `#balloon-bar` SVGs (pop individually or pop all together).
-  - Animates left/right corner party poppers (`#popper-left`, `#popper-right`) on click or track/photo changes.
+  - Animates left/right corner party poppers (`#popper-left`, `#popper-right`) in lockstep with balloon confetti/glitter inside `celebrateChapterChange()` (or on manual click).
   - Runs burst confetti and glitter particle physics on `#confetti-canvas`.
 - `dancing-pandas.js` — Exports `DancingPandasController`, `computeResponsiveBaseSize`, and `getSpriteFrameRect`:
   - Reads sprite metadata from `window.SPRITE_MANIFEST` (defaulting `spritePreset: 'both'` to alternate `dancing_panda` and `purple_butterfly`).

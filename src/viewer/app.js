@@ -442,8 +442,9 @@ async function init() {
   }
 
   onSongTrackChanged = () => {
-    celebration.popPartyPoppers();
-    if (!isAutoPlaying && hasMultiple) {
+    if (!hasMultiple) {
+      celebration.popPartyPoppers();
+    } else if (!isAutoPlaying) {
       goToChapter(activeIndex + 1, false);
     }
   };

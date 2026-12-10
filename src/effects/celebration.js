@@ -114,7 +114,7 @@ export class CelebrationController {
         vRot: (Math.random() - 0.5) * 14,
         color: this.currentColors[i % this.currentColors.length],
         life: 0,
-        maxLife: 1.5 + Math.random() * 0.9,
+        maxLife: 2.0 + Math.random() * 1.1,
       });
     }
 
@@ -340,6 +340,7 @@ export class CelebrationController {
     }
 
     if (this.confettiEnabled) {
+      this.popPartyPoppers();
       this.spawnTopShower(88);
       this.spawnGlitterShow(110);
     }
