@@ -10,6 +10,7 @@ import {
   mergeConfigWithDefaults,
   parseRoute,
   resolveChaptersForConfig,
+  resolveMusicTracks,
 } from '../shared/config-utils.js';
 import { DancingPandasController } from '../effects/dancing-pandas.js';
 import { fetchConfigDoc, fetchUploadedPhoto } from '../shared/firebase-client.js';
@@ -18,7 +19,7 @@ import { MusicPlayer } from './music-player.js';
 
 const baseConfig = window.BIRTHDAY_CONFIG || {};
 const manifest = window.PHOTO_MANIFEST || {};
-const musicManifest = Array.isArray(window.MUSIC_MANIFEST) ? window.MUSIC_MANIFEST : [];
+const musicManifest = window.MUSIC_MANIFEST || { categories: {}, all: [] };
 const spriteManifest = window.SPRITE_MANIFEST || {};
 
 const introOverlay = document.getElementById('intro-overlay');
@@ -345,10 +346,11 @@ async function init() {
     celebration.popPartyPoppers();
   };
   const musicCfg = cfg.music || {};
-  if (musicCfg.enabled !== false && musicManifest.length > 0) {
+  const resolvedMusic = resolveMusicTracks(musicManifest, musicCfg.category || 'friend');
+  if (musicCfg.enabled !== false && resolvedMusic.tracks.length > 0) {
     musicBarEl.hidden = false;
     player = new MusicPlayer({
-      tracks: musicManifest,
+      tracks: resolvedMusic.tracks,
       enabled: true,
       startTrackIndex: musicCfg.startTrackIndex || 0,
       clipDurationSec: musicCfg.clipDurationSec ?? 10,
@@ -416,7 +418,7 @@ async function init() {
     }
 
     if (userInitiated && isAutoPlaying) {
-      stopAutoPlay();
+      startAutoPlay();
     }
 
     const chapter = chapters[wrapped];
@@ -441,7 +443,7 @@ async function init() {
 
   onSongTrackChanged = () => {
     celebration.popPartyPoppers();
-    if (hasMultiple) {
+    if (!isAutoPlaying && hasMultiple) {
       goToChapter(activeIndex + 1, false);
     }
   };
@@ -451,7 +453,7 @@ async function init() {
     stopAutoPlay();
     isAutoPlaying = true;
     btnAuto.setAttribute('aria-pressed', 'true');
-    const interval = (cfg.slideshow && cfg.slideshow.autoPlayMs) || 5500;
+    const interval = (cfg.slideshow && cfg.slideshow.autoPlayMs) || 5000;
     autoTimer = window.setInterval(() => {
       goToChapter(activeIndex + 1, false);
     }, interval);
@@ -565,7 +567,7 @@ async function init() {
     const msgDelay = prefersReducedMotion ? 0 : cfg.animation.messageDelayMs;
     window.setTimeout(revealMessage, msgDelay);
 
-    if (hasMultiple && cfg.slideshow && cfg.slideshow.startAutoPlay) {
+    if (hasMultiple && (!cfg.slideshow || cfg.slideshow.startAutoPlay !== false)) {
       startAutoPlay();
     }
   };

@@ -42,17 +42,47 @@ export function buildMediaManifest() {
     }
   }
 
-  let music = [];
+  const musicCategories = {};
+  const allMusic = [];
   if (fs.existsSync(USER_DATA_MUSIC_DIR)) {
-    music = fs
-      .readdirSync(USER_DATA_MUSIC_DIR, { withFileTypes: true })
+    const entries = fs.readdirSync(USER_DATA_MUSIC_DIR, { withFileTypes: true });
+    const folders = entries
+      .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
+      .map((entry) => entry.name)
+      .sort(naturalCompare);
+
+    for (const category of folders) {
+      const catPath = path.join(USER_DATA_MUSIC_DIR, category);
+      const tracks = fs
+        .readdirSync(catPath, { withFileTypes: true })
+        .filter((entry) => {
+          if (!entry.isFile() || entry.name.startsWith('.')) return false;
+          return AUDIO_EXTS.has(path.extname(entry.name).toLowerCase());
+        })
+        .map((entry) => `${category}/${entry.name}`)
+        .sort(naturalCompare);
+
+      musicCategories[category] = tracks;
+      allMusic.push(...tracks);
+    }
+
+    // Also include any audio files placed directly in user-data/music/
+    const rootTracks = entries
       .filter((entry) => {
         if (!entry.isFile() || entry.name.startsWith('.')) return false;
         return AUDIO_EXTS.has(path.extname(entry.name).toLowerCase());
       })
       .map((entry) => entry.name)
       .sort(naturalCompare);
+
+    if (rootTracks.length) {
+      allMusic.push(...rootTracks);
+    }
   }
+  const music = {
+    categories: musicCategories,
+    all: allMusic.sort(naturalCompare),
+  };
 
   const sprites = {};
   if (fs.existsSync(USER_DATA_SPRITES_DIR)) {
@@ -111,6 +141,6 @@ if (isDirectRun) {
     .join(', ');
   const spriteSummary = Object.keys(sprites).join(', ');
   console.log(
-    `Updated photos-manifest.js (${photoSummary || 'no photos'}; music: ${music.length} tracks; sprites: ${spriteSummary || 'none'})`
+    `Updated photos-manifest.js (${photoSummary || 'no photos'}; music: ${music.all.length} tracks across ${Object.keys(music.categories).length} categories; sprites: ${spriteSummary || 'none'})`
   );
 }

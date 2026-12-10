@@ -5,6 +5,7 @@ import {
   formatTrackTitle,
   generateShortId,
   getDefaultConfigId,
+  getMusicCategories,
   isAuthorizedEditorEmail,
   isValidConfigId,
   mergeConfigWithDefaults,
@@ -13,6 +14,7 @@ import {
   normalizeStopsToRgb,
   parseRoute,
   resolveChaptersForConfig,
+  resolveMusicTracks,
 } from '../src/shared/config-utils.js';
 import {
   deleteConfigWithUploads,
@@ -30,7 +32,7 @@ import {
 
 const baseConfig = window.BIRTHDAY_CONFIG || {};
 const manifest = window.PHOTO_MANIFEST || {};
-const musicManifest = Array.isArray(window.MUSIC_MANIFEST) ? window.MUSIC_MANIFEST : [];
+const musicManifest = window.MUSIC_MANIFEST || { categories: {}, all: [] };
 const route = parseRoute(window.location.pathname, window.location.search, baseConfig);
 
 const authGate = document.getElementById('auth-gate');
@@ -83,6 +85,7 @@ const fileUploadInput = document.getElementById('file-upload');
 const fileSwapInput = document.getElementById('file-swap-upload');
 
 const optMusicEnabled = document.getElementById('opt-music-enabled');
+const optMusicCategory = document.getElementById('opt-music-category');
 const optMusicStart = document.getElementById('opt-music-start');
 const optMusicClip = document.getElementById('opt-music-clip');
 const optBalloons = document.getElementById('opt-balloons');
@@ -347,9 +350,37 @@ function populateUsernames() {
   });
 }
 
-function populateMusicOptions() {
+function populateMusicCategories(selectedCategory) {
+  optMusicCategory.innerHTML = '';
+  const categories = getMusicCategories(musicManifest);
+  const options = [...categories, 'all'];
+  const cleanSelected = String(selectedCategory || 'friend').toLowerCase();
+
+  options.forEach((cat) => {
+    const opt = document.createElement('option');
+    opt.value = cat;
+    if (cat === 'all') {
+      const allLen = Array.isArray(musicManifest && musicManifest.all)
+        ? musicManifest.all.length
+        : 0;
+      opt.textContent = `All Categories (${allLen} tracks)`;
+    } else {
+      const list =
+        (musicManifest && musicManifest.categories && musicManifest.categories[cat]) || [];
+      const label = cat.charAt(0).toUpperCase() + cat.slice(1);
+      opt.textContent = list.length ? `${label} (${list.length} tracks)` : `${label} (0 tracks -> friend fallback)`;
+    }
+    if (cat.toLowerCase() === cleanSelected) {
+      opt.selected = true;
+    }
+    optMusicCategory.appendChild(opt);
+  });
+}
+
+function populateMusicOptions(category = 'friend', selectedIdx = 0) {
   optMusicStart.innerHTML = '';
-  if (!musicManifest.length) {
+  const { tracks, usedFallback } = resolveMusicTracks(musicManifest, category);
+  if (!tracks.length) {
     const opt = document.createElement('option');
     opt.value = '0';
     opt.textContent = 'No songs in user-data/music/';
@@ -357,12 +388,15 @@ function populateMusicOptions() {
     return;
   }
 
-  musicManifest.forEach((fileName, idx) => {
+  tracks.forEach((fileName, idx) => {
     const opt = document.createElement('option');
     opt.value = String(idx);
-    opt.textContent = `${String(idx + 1).padStart(2, '0')} · ${formatTrackTitle(fileName)}`;
+    const prefix = usedFallback ? 'Fallback · ' : '';
+    opt.textContent = `${prefix}${String(idx + 1).padStart(2, '0')} · ${formatTrackTitle(fileName)}`;
     optMusicStart.appendChild(opt);
   });
+  const safeIdx = Math.min(Math.max(0, Number(selectedIdx) || 0), tracks.length - 1);
+  optMusicStart.value = String(safeIdx);
 }
 
 function syncPhotosFromState(useExistingConfigOrder) {
@@ -577,7 +611,6 @@ function renderPhotosList() {
 
 function populateForm() {
   populateUsernames();
-  populateMusicOptions();
 
   const person = stateConfig.person || {};
   nameInput.value = person.name || '';
@@ -588,14 +621,14 @@ function populateForm() {
   fromInput.value = person.from || '';
 
   const music = stateConfig.music || {};
+  const activeCat = music.category || 'friend';
+  populateMusicCategories(activeCat);
+  populateMusicOptions(activeCat, music.startTrackIndex || 0);
   const celebration = stateConfig.celebration || {};
   const pandas = stateConfig.pandas || {};
   const cloth = stateConfig.cloth || {};
 
   optMusicEnabled.checked = music.enabled !== false;
-  optMusicStart.value = String(
-    Math.min(Math.max(0, Number(music.startTrackIndex) || 0), Math.max(0, musicManifest.length - 1))
-  );
   optMusicClip.value = music.clipDurationSec ?? 10;
   optBalloons.checked = celebration.balloonsEnabled !== false;
   optConfetti.checked = celebration.confettiOnPhotoChange !== false;
@@ -619,11 +652,11 @@ function populateForm() {
   const photoReveal = stateConfig.photoReveal || {};
 
   optRevealEnabled.checked = photoReveal.enabled !== false;
-  optAutoplay.checked = Boolean(slideshow.startAutoPlay);
+  optAutoplay.checked = slideshow.startAutoPlay !== false;
 
   optRevealDelay.value = photoReveal.delayMs ?? 2000;
   optRevealFade.value = photoReveal.fadeDurationMs ?? 600;
-  optAutoplayMs.value = slideshow.autoPlayMs || 5500;
+  optAutoplayMs.value = slideshow.autoPlayMs || 5000;
   optMorphMs.value = morph.durationMs || 1350;
   optMorphSwirl.value = morph.swirlPx ?? 32;
   optBrightness.value = ascii.brightness ?? 1.08;
@@ -661,6 +694,7 @@ function buildUpdatedConfig() {
     })),
     music: {
       enabled: optMusicEnabled.checked,
+      category: optMusicCategory.value || 'friend',
       startTrackIndex: Number(optMusicStart.value) || 0,
       clipDurationSec: Math.min(
         600,
@@ -708,7 +742,7 @@ function buildUpdatedConfig() {
     },
     slideshow: {
       ...(stateConfig.slideshow || {}),
-      autoPlayMs: Number(optAutoplayMs.value) || 5500,
+      autoPlayMs: Math.min(60000, Math.max(1500, Number(optAutoplayMs.value) || 5000)),
       startAutoPlay: optAutoplay.checked,
     },
     photoReveal: {
@@ -978,6 +1012,10 @@ btnDeleteEdit.addEventListener('click', async () => {
 usernameSelect.addEventListener('change', () => {
   syncPhotosFromState(false);
   renderPhotosList();
+});
+
+optMusicCategory.addEventListener('change', () => {
+  populateMusicOptions(optMusicCategory.value, 0);
 });
 
 btnUploadPhotos.addEventListener('click', () => fileUploadInput.click());

@@ -95,12 +95,74 @@ export function normalizeStopsToHex(stops) {
 }
 
 export function formatTrackTitle(fileName) {
-  const base = String(fileName || '')
+  const leaf = String(fileName || '').split('/').pop() || '';
+  const base = leaf
     .replace(/\.[^/.]+$/, '')
     .replace(/^\d+[_-\s]*/, '')
     .replace(/[_-]+/g, ' ')
     .trim();
   return base || 'Birthday Song';
+}
+
+export function getMusicCategories(musicManifest) {
+  if (musicManifest && !Array.isArray(musicManifest) && musicManifest.categories) {
+    return Object.keys(musicManifest.categories);
+  }
+  return [];
+}
+
+export function resolveMusicTracks(musicManifest, requestedCategory = 'friend') {
+  const cleanReq = String(requestedCategory || 'friend').trim().toLowerCase() || 'friend';
+
+  if (Array.isArray(musicManifest)) {
+    return {
+      category: cleanReq,
+      requestedCategory: cleanReq,
+      tracks: musicManifest,
+      usedFallback: false,
+    };
+  }
+
+  const categories = (musicManifest && musicManifest.categories) || {};
+  const allTracks = Array.isArray(musicManifest && musicManifest.all) ? musicManifest.all : [];
+
+  if (cleanReq === 'all') {
+    return {
+      category: 'all',
+      requestedCategory: 'all',
+      tracks: allTracks,
+      usedFallback: false,
+    };
+  }
+
+  const keys = Object.keys(categories);
+  const matchedKey = keys.find((k) => k.toLowerCase() === cleanReq);
+  if (matchedKey && Array.isArray(categories[matchedKey]) && categories[matchedKey].length > 0) {
+    return {
+      category: matchedKey,
+      requestedCategory: matchedKey,
+      tracks: categories[matchedKey],
+      usedFallback: false,
+    };
+  }
+
+  // Fallback when selected category folder currently has 0 tracks (e.g. maa/ or paa/)
+  const friendKey = keys.find((k) => k.toLowerCase() === 'friend');
+  if (friendKey && Array.isArray(categories[friendKey]) && categories[friendKey].length > 0) {
+    return {
+      category: friendKey,
+      requestedCategory: matchedKey || cleanReq,
+      tracks: categories[friendKey],
+      usedFallback: Boolean(matchedKey || cleanReq !== 'friend'),
+    };
+  }
+
+  return {
+    category: 'all',
+    requestedCategory: matchedKey || cleanReq,
+    tracks: allTracks,
+    usedFallback: Boolean(allTracks.length && cleanReq !== 'all'),
+  };
 }
 
 export function normalizePhotoSrc(src) {
@@ -313,6 +375,12 @@ export function buildDefaultConfigForId(id, baseConfig, manifest) {
     cloned.ascii.gradientTint.stops = normalizeStopsToRgb(cloned.ascii.gradientTint.stops);
   }
 
+  cloned.slideshow = {
+    autoPlayMs: 5000,
+    startAutoPlay: true,
+    ...(cloned.slideshow || {}),
+  };
+
   cloned.photoReveal = {
     enabled: true,
     delayMs: 2000,
@@ -322,6 +390,7 @@ export function buildDefaultConfigForId(id, baseConfig, manifest) {
 
   cloned.music = {
     enabled: true,
+    category: 'friend',
     startTrackIndex: 0,
     clipDurationSec: 10,
     ...(cloned.music || {}),
@@ -499,6 +568,7 @@ function base64UrlToBytes(str) {
 
 export function encodeShareConfig(configObj) {
   const person = (configObj && configObj.person) || {};
+  const slideshow = (configObj && configObj.slideshow) || {};
   const photoReveal = (configObj && configObj.photoReveal) || {};
   const music = (configObj && configObj.music) || {};
   const celebration = (configObj && configObj.celebration) || {};
@@ -517,9 +587,12 @@ export function encodeShareConfig(configObj) {
       u: String(person.username || '').slice(0, 80),
     },
     o: {
+      sa: slideshow.startAutoPlay !== false,
+      si: Number.isFinite(Number(slideshow.autoPlayMs)) ? Number(slideshow.autoPlayMs) : 5000,
       rd: Number.isFinite(Number(photoReveal.delayMs)) ? Number(photoReveal.delayMs) : 2000,
       re: photoReveal.enabled !== false,
       me: music.enabled !== false,
+      mg: String(music.category || 'friend').slice(0, 40),
       ms: Math.max(0, Number(music.startTrackIndex) || 0),
       mc: Number.isFinite(Number(music.clipDurationSec)) ? Number(music.clipDurationSec) : 10,
       be: celebration.balloonsEnabled !== false,
@@ -567,6 +640,13 @@ export function decodeShareConfig(hashOrToken) {
         from: String(p.f || ''),
         username: String(p.u || ''),
       },
+      slideshow: {
+        startAutoPlay: o.sa !== false,
+        autoPlayMs: Math.min(
+          60000,
+          Math.max(1500, Number.isFinite(Number(o.si)) ? Number(o.si) : 5000)
+        ),
+      },
       photoReveal: {
         enabled: o.re !== false,
         delayMs: Math.min(
@@ -576,6 +656,7 @@ export function decodeShareConfig(hashOrToken) {
       },
       music: {
         enabled: o.me !== false,
+        category: String(o.mg || 'friend').slice(0, 40) || 'friend',
         startTrackIndex: Math.max(0, Number(o.ms) || 0),
         clipDurationSec: Math.min(
           600,
@@ -613,6 +694,10 @@ export function mergeClientDraftConfig(clientOverride, baseConfig, manifest) {
     person: {
       ...(showcase.person || {}),
       ...(clientOverride.person || {}),
+    },
+    slideshow: {
+      ...(showcase.slideshow || {}),
+      ...(clientOverride.slideshow || {}),
     },
     photoReveal: {
       ...(showcase.photoReveal || {}),
@@ -698,8 +783,8 @@ export function serializeConfigForFirestore(configObj, id, user) {
       swirlPx: Number(morph.swirlPx) || 0,
     },
     slideshow: {
-      autoPlayMs: Number(slideshow.autoPlayMs) || 5500,
-      startAutoPlay: Boolean(slideshow.startAutoPlay),
+      autoPlayMs: Math.min(60000, Math.max(1500, Number(slideshow.autoPlayMs) || 5000)),
+      startAutoPlay: slideshow.startAutoPlay !== false,
     },
     photoReveal: {
       enabled: photoReveal.enabled !== false,
@@ -719,6 +804,7 @@ export function serializeConfigForFirestore(configObj, id, user) {
     },
     music: {
       enabled: music.enabled !== false,
+      category: String(music.category || 'friend').slice(0, 64) || 'friend',
       startTrackIndex: Math.max(0, Number(music.startTrackIndex) || 0),
       clipDurationSec: Math.min(
         600,

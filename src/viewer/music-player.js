@@ -3,11 +3,18 @@ import { formatTrackTitle } from '../shared/config-utils.js';
 export class MusicPlayer {
   constructor(options = {}) {
     const rawFiles = Array.isArray(options.tracks) ? options.tracks : [];
-    this.tracks = rawFiles.map((fileName) => ({
-      fileName,
-      title: formatTrackTitle(fileName),
-      src: `/user-data/music/${encodeURIComponent(fileName)}`,
-    }));
+    this.tracks = rawFiles.map((fileName) => {
+      const encodedPath = String(fileName || '')
+        .split('/')
+        .filter(Boolean)
+        .map((segment) => encodeURIComponent(segment))
+        .join('/');
+      return {
+        fileName,
+        title: formatTrackTitle(fileName),
+        src: `/user-data/music/${encodedPath}`,
+      };
+    });
 
     this.enabled = options.enabled !== false && this.tracks.length > 0;
     this.currentIndex =

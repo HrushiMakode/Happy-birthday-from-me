@@ -235,16 +235,16 @@
 
         <div class="try-grid">
           <label class="try-field">
+            <span>Slide Change (sec)</span>
+            <input id="try-slide-sec" type="number" min="2" max="60" step="1" />
+          </label>
+          <label class="try-field">
             <span>Photo Reveal (ms)</span>
             <input id="try-reveal-ms" type="number" min="0" max="30000" step="250" />
           </label>
           <label class="try-field">
-            <span>Sprites</span>
-            <select id="try-sprite-preset">
-              <option value="both">Panda + Butterfly</option>
-              <option value="dancing_panda">Dancing Panda</option>
-              <option value="purple_butterfly">Purple Butterfly</option>
-            </select>
+            <span>Music Category</span>
+            <select id="try-music-category"></select>
           </label>
           <label class="try-field">
             <span>Start Song</span>
@@ -254,9 +254,18 @@
             <span>Clip (sec)</span>
             <input id="try-music-clip" type="number" min="0" max="600" step="1" />
           </label>
+          <label class="try-field">
+            <span>Sprites</span>
+            <select id="try-sprite-preset">
+              <option value="both">Panda + Butterfly</option>
+              <option value="dancing_panda">Dancing Panda</option>
+              <option value="purple_butterfly">Purple Butterfly</option>
+            </select>
+          </label>
         </div>
 
         <div class="try-checks">
+          <label><input id="try-opt-autoplay" type="checkbox" /> Slideshow</label>
           <label><input id="try-opt-music" type="checkbox" /> Music</label>
           <label><input id="try-opt-balloons" type="checkbox" /> Balloons</label>
           <label><input id="try-opt-confetti" type="checkbox" /> Confetti</label>

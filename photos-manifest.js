@@ -13,12 +13,34 @@ window.PHOTO_MANIFEST = {
     "butterfly_hashira_10.jpg"
   ]
 };
-window.MUSIC_MANIFEST = [
-  "01_Happy_Birthday_to_you.mp3",
-  "02_bar_bar_din_ye_aaye.mp3",
-  "03_Dilruba_Dilnasheen.mp3",
-  "04_bairan.mp3"
-];
+window.MUSIC_MANIFEST = {
+  "categories": {
+    "crush": [
+      "crush/02_All_I_dream_of_your_eyes.mp3",
+      "crush/03_Dilruba_Dilnasheen.mp3",
+      "crush/04_bairan.mp3",
+      "crush/05_tu_chahiye_.mp3",
+      "crush/06_Unki Tareef Mein Kahein Kya.mp3"
+    ],
+    "friend": [
+      "friend/01_Happy_Birthday_to_you.mp3",
+      "friend/02_bar_bar_din_ye_aaye.mp3",
+      "friend/03_Ye Jawani Teri  Dance  Shorts  Nachle ve #dance #shorts - Nachle Ve.mp3"
+    ],
+    "maa": [],
+    "paa": []
+  },
+  "all": [
+    "crush/02_All_I_dream_of_your_eyes.mp3",
+    "crush/03_Dilruba_Dilnasheen.mp3",
+    "crush/04_bairan.mp3",
+    "crush/05_tu_chahiye_.mp3",
+    "crush/06_Unki Tareef Mein Kahein Kya.mp3",
+    "friend/01_Happy_Birthday_to_you.mp3",
+    "friend/02_bar_bar_din_ye_aaye.mp3",
+    "friend/03_Ye Jawani Teri  Dance  Shorts  Nachle ve #dance #shorts - Nachle Ve.mp3"
+  ]
+};
 window.SPRITE_MANIFEST = {
   "dancing_panda": {
     "src": "/user-data/sprite_sheet/dancing_panda/Dancing%20Panda%20Animation%20Sprite%20Sheet.png",

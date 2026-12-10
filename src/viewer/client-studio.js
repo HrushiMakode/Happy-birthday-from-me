@@ -3,8 +3,10 @@ import {
   decodeShareConfig,
   encodeShareConfig,
   formatTrackTitle,
+  getMusicCategories,
   mergeClientDraftConfig,
   resolveChaptersForConfig,
+  resolveMusicTracks,
 } from '../shared/config-utils.js';
 
 export const CLIENT_DRAFT_STORAGE_KEY = 'birthday_client_try_v1';
@@ -97,11 +99,14 @@ export function initClientStudio({
   const fileInput = document.getElementById('try-file-input');
   const thumbsEl = document.getElementById('try-photo-thumbs');
 
+  const slideSecInput = document.getElementById('try-slide-sec');
   const revealMsInput = document.getElementById('try-reveal-ms');
   const spritePresetSelect = document.getElementById('try-sprite-preset');
+  const musicCategorySelect = document.getElementById('try-music-category');
   const musicTrackSelect = document.getElementById('try-music-track');
   const musicClipInput = document.getElementById('try-music-clip');
 
+  const optAutoplay = document.getElementById('try-opt-autoplay');
   const optMusic = document.getElementById('try-opt-music');
   const optBalloons = document.getElementById('try-opt-balloons');
   const optConfetti = document.getElementById('try-opt-confetti');
@@ -138,21 +143,54 @@ export function initClientStudio({
     statusEl.hidden = false;
   }
 
-  function populateTracks() {
+  function populateMusicCategories(selectedCategory) {
+    musicCategorySelect.innerHTML = '';
+    const categories = getMusicCategories(musicManifest);
+    const options = [...categories, 'all'];
+    const cleanSelected = String(selectedCategory || 'friend').toLowerCase();
+
+    options.forEach((cat) => {
+      const opt = document.createElement('option');
+      opt.value = cat;
+      if (cat === 'all') {
+        const allLen = Array.isArray(musicManifest && musicManifest.all)
+          ? musicManifest.all.length
+          : 0;
+        opt.textContent = `All Categories (${allLen})`;
+      } else {
+        const list =
+          (musicManifest && musicManifest.categories && musicManifest.categories[cat]) || [];
+        const label = cat.charAt(0).toUpperCase() + cat.slice(1);
+        opt.textContent = list.length ? `${label} (${list.length})` : `${label} (empty -> friend)`;
+      }
+      if (cat.toLowerCase() === cleanSelected) {
+        opt.selected = true;
+      }
+      musicCategorySelect.appendChild(opt);
+    });
+  }
+
+  function populateTracks(category, selectedIdx = 0) {
     musicTrackSelect.innerHTML = '';
-    if (!musicManifest.length) {
+    const { tracks, usedFallback } = resolveMusicTracks(musicManifest, category);
+    if (!tracks.length) {
       const opt = document.createElement('option');
       opt.value = '0';
       opt.textContent = 'No tracks found';
       musicTrackSelect.appendChild(opt);
       return;
     }
-    musicManifest.forEach((fileName, idx) => {
+    tracks.forEach((fileName, idx) => {
       const opt = document.createElement('option');
       opt.value = String(idx);
-      opt.textContent = `${String(idx + 1).padStart(2, '0')} · ${formatTrackTitle(fileName)}`;
+      const prefix = usedFallback ? 'Fallback · ' : '';
+      opt.textContent = `${prefix}${String(idx + 1).padStart(2, '0')} · ${formatTrackTitle(
+        fileName
+      )}`;
       musicTrackSelect.appendChild(opt);
     });
+    const safeIdx = Math.min(Math.max(0, Number(selectedIdx) || 0), tracks.length - 1);
+    musicTrackSelect.value = String(safeIdx);
   }
 
   function renderThumbs() {
@@ -180,6 +218,7 @@ export function initClientStudio({
 
   function hydrateForm() {
     const person = activeConfig.person || {};
+    const slideshow = activeConfig.slideshow || {};
     const reveal = activeConfig.photoReveal || {};
     const music = activeConfig.music || {};
     const celebration = activeConfig.celebration || {};
@@ -198,14 +237,20 @@ export function initClientStudio({
       : person.personalMessage || '';
     fromInput.value = isShowcase ? '— With love' : person.from || '';
 
+    const slideMs = Number.isFinite(Number(slideshow.autoPlayMs))
+      ? Number(slideshow.autoPlayMs)
+      : 5000;
+    slideSecInput.value = Math.max(2, Math.round(slideMs / 1000));
     revealMsInput.value = Number.isFinite(Number(reveal.delayMs)) ? Number(reveal.delayMs) : 2000;
     spritePresetSelect.value = pandas.spritePreset || 'both';
-    populateTracks();
-    musicTrackSelect.value = String(music.startTrackIndex || 0);
+    const activeCat = music.category || 'friend';
+    populateMusicCategories(activeCat);
+    populateTracks(activeCat, music.startTrackIndex || 0);
     musicClipInput.value = Number.isFinite(Number(music.clipDurationSec))
       ? Number(music.clipDurationSec)
       : 10;
 
+    optAutoplay.checked = slideshow.startAutoPlay !== false;
     optMusic.checked = music.enabled !== false;
     optBalloons.checked = celebration.balloonsEnabled !== false;
     optConfetti.checked = celebration.confettiOnPhotoChange !== false;
@@ -229,12 +274,20 @@ export function initClientStudio({
         username: (starter.person && starter.person.username) || '',
       },
       photos: workingPhotos,
+      slideshow: {
+        startAutoPlay: optAutoplay.checked,
+        autoPlayMs: Math.min(
+          60000,
+          Math.max(1500, Math.round((Number(slideSecInput.value) || 5) * 1000))
+        ),
+      },
       photoReveal: {
         enabled: true,
         delayMs: Math.min(30000, Math.max(0, Number(revealMsInput.value) || 0)),
       },
       music: {
         enabled: optMusic.checked,
+        category: musicCategorySelect.value || 'friend',
         startTrackIndex: Number(musicTrackSelect.value) || 0,
         clipDurationSec: Math.min(600, Math.max(0, Number(musicClipInput.value) || 0)),
       },
@@ -270,6 +323,9 @@ export function initClientStudio({
 
   btnOpenTry.addEventListener('click', openDrawer);
   btnCloseTry.addEventListener('click', closeDrawer);
+  musicCategorySelect.addEventListener('change', () => {
+    populateTracks(musicCategorySelect.value, 0);
+  });
 
   window.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !drawer.hidden) {

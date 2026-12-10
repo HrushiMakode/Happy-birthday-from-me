@@ -38,13 +38,18 @@ await import(path.join(ROOT_DIR, 'photos-manifest.js'));
 
 const baseConfig = globalThis.window.BIRTHDAY_CONFIG;
 const manifest = globalThis.window.PHOTO_MANIFEST;
+const musicManifest = globalThis.window.MUSIC_MANIFEST;
 const {
   parseRoute,
   isValidConfigId,
   buildRootShowcaseConfig,
+  buildDefaultConfigForId,
   encodeShareConfig,
   decodeShareConfig,
+  formatTrackTitle,
+  getMusicCategories,
   resolveChaptersForConfig,
+  resolveMusicTracks,
 } = await import(path.join(ROOT_DIR, 'src/shared/config-utils.js'));
 
 assert.equal(parseRoute('/', '', baseConfig).isRoot, true);
@@ -58,9 +63,40 @@ assert.equal(isValidConfigId('abc123'), true);
 const showcase = buildRootShowcaseConfig(baseConfig, manifest);
 assert.equal(showcase.person.headline, 'Surprise Your Loved Ones');
 assert.ok(showcase.photos.length > 0);
+assert.equal(showcase.slideshow.startAutoPlay, true);
+assert.equal(showcase.slideshow.autoPlayMs, 5000);
+assert.equal(showcase.music.enabled, true);
+assert.equal(showcase.music.category, 'friend');
 
-const tok = encodeShareConfig(showcase);
-assert.equal(decodeShareConfig(`#c=${tok}`).person.headline, showcase.person.headline);
+const customDef = buildDefaultConfigForId('xyz123', baseConfig, manifest);
+assert.equal(customDef.slideshow.startAutoPlay, true);
+assert.equal(customDef.slideshow.autoPlayMs, 5000);
+assert.equal(customDef.music.enabled, true);
+assert.equal(customDef.music.category, 'friend');
+
+// Categorized music resolution
+assert.deepEqual(getMusicCategories(musicManifest), ['crush', 'friend', 'maa', 'paa']);
+assert.equal(resolveMusicTracks(musicManifest, 'friend').tracks.length, 3);
+assert.equal(resolveMusicTracks(musicManifest, 'crush').tracks.length, 5);
+assert.equal(resolveMusicTracks(musicManifest, 'all').tracks.length, 8);
+const maaResolved = resolveMusicTracks(musicManifest, 'maa');
+assert.equal(maaResolved.usedFallback, true);
+assert.equal(maaResolved.category, 'friend');
+assert.equal(maaResolved.tracks.length, 3);
+assert.equal(formatTrackTitle('crush/03_Dilruba_Dilnasheen.mp3'), 'Dilruba Dilnasheen');
+
+const tok = encodeShareConfig({
+  ...showcase,
+  music: { enabled: false, category: 'crush', startTrackIndex: 1, clipDurationSec: 15 },
+  slideshow: { startAutoPlay: false, autoPlayMs: 7000 },
+});
+const decoded = decodeShareConfig(`#c=${tok}`);
+assert.equal(decoded.person.headline, showcase.person.headline);
+assert.equal(decoded.music.enabled, false);
+assert.equal(decoded.music.category, 'crush');
+assert.equal(decoded.slideshow.startAutoPlay, false);
+assert.equal(decoded.slideshow.autoPlayMs, 7000);
+
 assert.equal(
   resolveChaptersForConfig(
     { person: { username: 'butterfly_hashira' }, photos: [{ id: 'u1', uploadId: 'u1', src: '' }] },

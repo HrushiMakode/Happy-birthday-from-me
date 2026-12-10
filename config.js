@@ -189,8 +189,8 @@ window.BIRTHDAY_CONFIG = {
   },
 
   slideshow: {
-    autoPlayMs: 5500, // Interval when Auto mode is active
-    startAutoPlay: false, // Set true if you want chapters to advance automatically on load
+    autoPlayMs: 5000, // Change image every 5s continuously by default
+    startAutoPlay: true, // Continuous slideshow enabled on load (can toggle via options)
   },
 
   photoReveal: {
@@ -200,7 +200,8 @@ window.BIRTHDAY_CONFIG = {
   },
 
   music: {
-    enabled: true, // Plays ordered tracks from /user-data/music/ (01_*, 02_*, ...)
+    enabled: true, // Songs enabled by default (can toggle via options)
+    category: 'friend', // Folder inside /user-data/music/: 'friend' | 'crush' | 'maa' | 'paa' | 'all'
     startTrackIndex: 0,
     clipDurationSec: 10, // Play first 10s of each song (set 0 for full song)
   },
