@@ -16,6 +16,7 @@ window.PHOTO_MANIFEST = {
 window.MUSIC_MANIFEST = {
   "categories": {
     "crush": [
+      "crush/01_you_are_the_reason.mp3",
       "crush/02_All_I_dream_of_your_eyes.mp3",
       "crush/03_Dilruba_Dilnasheen.mp3",
       "crush/04_bairan.mp3",
@@ -31,6 +32,7 @@ window.MUSIC_MANIFEST = {
     "paa": []
   },
   "all": [
+    "crush/01_you_are_the_reason.mp3",
     "crush/02_All_I_dream_of_your_eyes.mp3",
     "crush/03_Dilruba_Dilnasheen.mp3",
     "crush/04_bairan.mp3",

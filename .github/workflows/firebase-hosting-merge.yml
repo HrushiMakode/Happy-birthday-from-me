@@ -21,6 +21,9 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Sync media manifest (photos-manifest.js)
+        run: node scripts/sync-photos.mjs
+
       - name: Run syntax, JSON, and route checks
         run: node scripts/ci-check.mjs
 

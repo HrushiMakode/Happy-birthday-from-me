@@ -4,8 +4,8 @@ Automates verification and Firebase deployments via GitHub Actions for `birthday
 
 ## Workflows
 
-- `workflows/firebase-hosting-pull-request.yml` — On PRs targeting `main`: runs `node scripts/ci-check.mjs` and (for same-repo PRs) deploys a 7-day Firebase Hosting preview channel via `FirebaseExtended/action-hosting-deploy@v0`.
-- `workflows/firebase-hosting-merge.yml` — On pushes to `main` (or manual `workflow_dispatch`): runs `node scripts/ci-check.mjs`, deploys `firestore.rules` + `firestore.indexes.json` via `google-github-actions/auth@v2` + `firebase-tools`, and deploys Hosting to the `live` channel.
+- `workflows/firebase-hosting-pull-request.yml` — On PRs targeting `main`: regenerates `photos-manifest.js` (`node scripts/sync-photos.mjs`), runs `node scripts/ci-check.mjs`, and (for same-repo PRs) deploys a 7-day Firebase Hosting preview channel via `FirebaseExtended/action-hosting-deploy@v0`.
+- `workflows/firebase-hosting-merge.yml` — On pushes to `main` (or manual `workflow_dispatch`): regenerates `photos-manifest.js` (`node scripts/sync-photos.mjs`), runs `node scripts/ci-check.mjs`, deploys `firestore.rules` + `firestore.indexes.json` via `google-github-actions/auth@v2` + `firebase-tools`, and deploys Hosting to the `live` channel.
 
 ## Required GitHub Repository Secret
 
