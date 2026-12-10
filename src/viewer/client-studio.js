@@ -102,6 +102,7 @@ export function initClientStudio({
   const slideSecInput = document.getElementById('try-slide-sec');
   const revealMsInput = document.getElementById('try-reveal-ms');
   const spritePresetSelect = document.getElementById('try-sprite-preset');
+  const spriteRoamSelect = document.getElementById('try-sprite-roam');
   const musicCategorySelect = document.getElementById('try-music-category');
   const musicTrackSelect = document.getElementById('try-music-track');
   const musicClipInput = document.getElementById('try-music-clip');
@@ -243,6 +244,7 @@ export function initClientStudio({
     slideSecInput.value = Math.max(2, Math.round(slideMs / 1000));
     revealMsInput.value = Number.isFinite(Number(reveal.delayMs)) ? Number(reveal.delayMs) : 2000;
     spritePresetSelect.value = pandas.spritePreset || 'both';
+    spriteRoamSelect.value = pandas.roamArea === 'portrait' ? 'portrait' : 'viewport';
     const activeCat = music.category || 'friend';
     populateMusicCategories(activeCat);
     populateTracks(activeCat, music.startTrackIndex || 0);
@@ -299,6 +301,7 @@ export function initClientStudio({
       pandas: {
         enabled: optPandas.checked,
         spritePreset: spritePresetSelect.value || 'both',
+        roamArea: spriteRoamSelect.value === 'portrait' ? 'portrait' : 'viewport',
       },
       cloth: {
         enabled: optCloth.checked,

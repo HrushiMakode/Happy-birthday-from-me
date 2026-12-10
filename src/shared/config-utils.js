@@ -406,6 +406,7 @@ export function buildDefaultConfigForId(id, baseConfig, manifest) {
   cloned.pandas = {
     enabled: true,
     spritePreset: 'both',
+    roamArea: 'viewport',
     spriteSrc:
       '/user-data/sprite_sheet/dancing_panda/Dancing%20Panda%20Animation%20Sprite%20Sheet.png',
     cols: 6,
@@ -602,6 +603,7 @@ export function encodeShareConfig(configObj) {
       pp: ['both', 'dancing_panda', 'purple_butterfly'].includes(pandas.spritePreset)
         ? pandas.spritePreset
         : 'both',
+      pr: pandas.roamArea === 'portrait' ? 'portrait' : 'viewport',
       cl: cloth.enabled !== false,
     },
   };
@@ -673,6 +675,7 @@ export function decodeShareConfig(hashOrToken) {
         spritePreset: ['both', 'dancing_panda', 'purple_butterfly'].includes(o.pp)
           ? o.pp
           : 'both',
+        roamArea: o.pr === 'portrait' ? 'portrait' : 'viewport',
       },
       cloth: {
         enabled: o.cl !== false,
@@ -821,6 +824,7 @@ export function serializeConfigForFirestore(configObj, id, user) {
       spritePreset: ['both', 'dancing_panda', 'purple_butterfly'].includes(pandas.spritePreset)
         ? pandas.spritePreset
         : 'both',
+      roamArea: pandas.roamArea === 'portrait' ? 'portrait' : 'viewport',
       count: Math.min(12, Math.max(1, Number(pandas.count) || 4)),
       fps: Math.min(30, Math.max(4, Number(pandas.fps) || 12)),
       size: Math.min(200, Math.max(40, Number(pandas.size) || 96)),

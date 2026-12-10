@@ -93,6 +93,7 @@ const optConfetti = document.getElementById('opt-confetti');
 const optHearts = document.getElementById('opt-hearts');
 const optPandasEnabled = document.getElementById('opt-pandas-enabled');
 const optPandasPreset = document.getElementById('opt-pandas-preset');
+const optPandasRoam = document.getElementById('opt-pandas-roam');
 const optPandasCount = document.getElementById('opt-pandas-count');
 const optPandasFps = document.getElementById('opt-pandas-fps');
 const optPandasSize = document.getElementById('opt-pandas-size');
@@ -638,6 +639,7 @@ function populateForm() {
   optPandasPreset.value = ['both', 'dancing_panda', 'purple_butterfly'].includes(pandas.spritePreset)
     ? pandas.spritePreset
     : 'both';
+  optPandasRoam.value = pandas.roamArea === 'portrait' ? 'portrait' : 'viewport';
   optPandasCount.value = pandas.count ?? 4;
   optPandasFps.value = pandas.fps ?? 12;
   optPandasSize.value = pandas.size ?? 96;
@@ -710,6 +712,7 @@ function buildUpdatedConfig() {
       ...(stateConfig.pandas || {}),
       enabled: optPandasEnabled.checked,
       spritePreset: optPandasPreset.value || 'both',
+      roamArea: optPandasRoam.value === 'portrait' ? 'portrait' : 'viewport',
       count: Math.min(12, Math.max(1, Number(optPandasCount.value) || 4)),
       fps: Math.min(30, Math.max(4, Number(optPandasFps.value) || 12)),
       size: Math.min(200, Math.max(40, Number(optPandasSize.value) || 96)),

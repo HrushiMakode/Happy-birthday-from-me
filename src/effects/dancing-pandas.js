@@ -25,6 +25,23 @@ export function computeResponsiveBaseSize(viewportWidth, configuredSize = 96) {
   return Math.round((Number(configuredSize) || 96) * scale);
 }
 
+export function computeViewportBounds(viewportWidth, viewportHeight, spriteSize = 96) {
+  const w = Math.max(320, Number(viewportWidth) || 1280);
+  const h = Math.max(240, Number(viewportHeight) || 720);
+  const half = Math.max(18, (Number(spriteSize) || 96) * 0.5);
+
+  const padX = Math.max(16, Math.round(w * 0.02));
+  const padTop = h < 600 ? 64 : 78;
+  const padBottom = Math.max(18, Math.round(h * 0.025));
+
+  const minX = half + padX;
+  const maxX = Math.max(minX, w - half - padX);
+  const minY = half + padTop;
+  const maxY = Math.max(minY, h - half - padBottom);
+
+  return { minX, maxX, minY, maxY, padX, padTop, padBottom };
+}
+
 export function getSpriteFrameRect(frameIndex, options = {}) {
   const cols = Math.max(1, Number(options.cols) || 6);
   const rows = Math.max(1, Number(options.rows) || 4);
@@ -76,10 +93,12 @@ export class DancingPandasController {
     const preset = ['both', 'dancing_panda', 'purple_butterfly'].includes(config.spritePreset)
       ? config.spritePreset
       : 'both';
+    const roamArea = config.roamArea === 'portrait' ? 'portrait' : 'viewport';
 
     this.config = {
       enabled: config.enabled !== false,
       spritePreset: preset,
+      roamArea,
       spriteSrc: config.spriteSrc || DEFAULT_SPRITE_PRESETS.dancing_panda.src,
       cols: Number(config.cols) || 6,
       rows: Number(config.rows) || 4,
@@ -142,10 +161,42 @@ export class DancingPandasController {
 
     if (this.dancers.length) {
       const responsiveBase = computeResponsiveBaseSize(w, this.config.size);
+      const box = this.getAnchorBox();
       for (const d of this.dancers) {
         d.size = Math.round(responsiveBase * (d.scale || 1));
+        const bounds = this.getRoamingBounds(w, h, d.size, box);
+        d.x = Math.min(bounds.maxX, Math.max(bounds.minX, d.x));
+        d.y = Math.min(bounds.maxY, Math.max(bounds.minY, d.y));
       }
     }
+  }
+
+  getRoamingBounds(w, h, spriteSize, box) {
+    const vp = computeViewportBounds(w, h, spriteSize);
+    if (this.config.roamArea !== 'portrait') {
+      return {
+        ...vp,
+        safeRx: Math.max(36, box.halfW * 0.65),
+        safeRy: Math.max(36, box.halfH * 0.65),
+      };
+    }
+
+    const half = Math.max(18, (Number(spriteSize) || 96) * 0.5);
+    const outerPadX = Math.max(36, spriteSize * 0.55);
+    const outerPadY = Math.max(30, spriteSize * 0.48);
+    const minX = Math.max(half + 8, box.cx - box.halfW - outerPadX);
+    const maxX = Math.min(w - half - 8, box.cx + box.halfW + outerPadX);
+    const minY = Math.max(half + 76, box.cy - box.halfH - outerPadY);
+    const maxY = Math.min(h - half - 10, box.cy + box.halfH + outerPadY);
+
+    return {
+      minX,
+      maxX: Math.max(minX, maxX),
+      minY,
+      maxY: Math.max(minY, maxY),
+      safeRx: Math.max(36, box.halfW * 0.72),
+      safeRy: Math.max(36, box.halfH * 0.72),
+    };
   }
 
   getAnchorBox() {
@@ -189,19 +240,36 @@ export class DancingPandasController {
       const def = this.getSpriteDefinition(spriteKey);
       const scale = 0.84 + ((i * 37) % 28) / 100;
       const drawSize = Math.round(baseSize * scale);
-      const half = drawSize * 0.5;
+      const bounds = this.getRoamingBounds(w, h, drawSize, box);
 
-      const ringAngle = (Math.PI * 2 * i) / count + 0.45;
-      const orbitRx = box.halfW + drawSize * 0.22;
-      const orbitRy = box.halfH + drawSize * 0.16;
+      let x;
+      let y;
+      let moveAngle;
+      if (this.config.roamArea === 'portrait') {
+        const ringAngle = (Math.PI * 2 * i) / count + 0.45;
+        const orbitRx = box.halfW + drawSize * 0.22;
+        const orbitRy = box.halfH + drawSize * 0.16;
+        x = Math.min(bounds.maxX, Math.max(bounds.minX, box.cx + Math.cos(ringAngle) * orbitRx));
+        y = Math.min(bounds.maxY, Math.max(bounds.minY, box.cy + Math.sin(ringAngle) * orbitRy));
+        moveAngle = ringAngle + Math.PI * 0.55 + (Math.random() - 0.5) * 0.4;
+      } else {
+        // Distribute initial spawns across the padded viewport while nudging clear of portrait center
+        const fracX = count === 1 ? 0.25 : (i + 0.5) / count;
+        const fracY = ((i * 0.61803398875) % 1 + 0.12) % 1;
+        x = bounds.minX + (bounds.maxX - bounds.minX) * fracX;
+        y = bounds.minY + (bounds.maxY - bounds.minY) * fracY;
 
-      const x = Math.min(w - half - 8, Math.max(half + 8, box.cx + Math.cos(ringAngle) * orbitRx));
-      const y = Math.min(
-        h - half - 10,
-        Math.max(half + 78, box.cy + Math.sin(ringAngle) * orbitRy)
-      );
+        const dx = x - box.cx;
+        const dy = y - box.cy;
+        const norm = Math.hypot(dx / bounds.safeRx, dy / bounds.safeRy);
+        if (norm < 1) {
+          const angle = norm > 0.001 ? Math.atan2(dy, dx) : (Math.PI * 2 * i) / count;
+          x = Math.min(bounds.maxX, Math.max(bounds.minX, box.cx + Math.cos(angle) * bounds.safeRx * 1.1));
+          y = Math.min(bounds.maxY, Math.max(bounds.minY, box.cy + Math.sin(angle) * bounds.safeRy * 1.1));
+        }
+        moveAngle = ((Math.PI * 2 * i) / count) + 0.48 + (Math.random() - 0.5) * 0.4;
+      }
 
-      const moveAngle = ringAngle + Math.PI * 0.55 + (Math.random() - 0.5) * 0.4;
       const speed = baseSpeed * (0.85 + Math.random() * 0.35);
 
       this.dancers.push({
@@ -297,14 +365,7 @@ export class DancingPandasController {
       d.x += d.vx * dt;
       d.y += d.vy * dt;
 
-      const half = d.size * 0.5;
-      const outerPadX = Math.max(36, d.size * 0.55);
-      const outerPadY = Math.max(30, d.size * 0.48);
-
-      const minX = Math.max(half + 8, box.cx - box.halfW - outerPadX);
-      const maxX = Math.min(w - half - 8, box.cx + box.halfW + outerPadX);
-      const minY = Math.max(half + 76, box.cy - box.halfH - outerPadY);
-      const maxY = Math.min(h - half - 10, box.cy + box.halfH + outerPadY);
+      const { minX, maxX, minY, maxY, safeRx, safeRy } = this.getRoamingBounds(w, h, d.size, box);
 
       if (d.x < minX) {
         d.x = minX;
@@ -324,8 +385,6 @@ export class DancingPandasController {
 
       const dx = d.x - box.cx;
       const dy = d.y - box.cy;
-      const safeRx = Math.max(36, box.halfW * 0.72);
-      const safeRy = Math.max(36, box.halfH * 0.72);
       const normDist = Math.hypot(dx / safeRx, dy / safeRy);
       if (normDist < 1 && normDist > 0.001) {
         const nx = dx / normDist;

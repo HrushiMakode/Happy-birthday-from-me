@@ -215,6 +215,7 @@ window.BIRTHDAY_CONFIG = {
   pandas: {
     enabled: true, // Roaming animated sprites from user-data/sprite_sheet
     spritePreset: 'both', // 'both' | 'dancing_panda' | 'purple_butterfly'
+    roamArea: 'viewport', // 'viewport' | 'portrait' (full viewport with padding vs around ASCII)
     spriteSrc:
       '/user-data/sprite_sheet/dancing_panda/Dancing%20Panda%20Animation%20Sprite%20Sheet.png',
     cols: 6,

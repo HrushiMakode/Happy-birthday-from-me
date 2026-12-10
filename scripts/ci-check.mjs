@@ -93,6 +93,7 @@ const tok = encodeShareConfig({
   ...showcase,
   music: { enabled: false, category: 'crush', startTrackIndex: 1, clipDurationSec: 15 },
   slideshow: { startAutoPlay: false, autoPlayMs: 7000 },
+  pandas: { enabled: true, spritePreset: 'purple_butterfly', roamArea: 'portrait' },
 });
 const decoded = decodeShareConfig(`#c=${tok}`);
 assert.equal(decoded.person.headline, showcase.person.headline);
@@ -100,6 +101,7 @@ assert.equal(decoded.music.enabled, false);
 assert.equal(decoded.music.category, 'crush');
 assert.equal(decoded.slideshow.startAutoPlay, false);
 assert.equal(decoded.slideshow.autoPlayMs, 7000);
+assert.equal(decoded.pandas.roamArea, 'portrait');
 
 assert.equal(
   resolveChaptersForConfig(
