@@ -11,6 +11,7 @@ Protected configuration dashboard and editor UI served via Firebase Hosting rewr
   - **Edit Mode (`/configs/{id}`)**: Loads `fetchConfigDoc(id)` or falls back to `buildDefaultConfigForId(id, baseConfig, manifest)`. Supports:
     - **Rename ID** (`renameConfigDoc`, migrating `uploads/*` subcollection docs and removing the old config doc).
     - **Photo Management**: `Custom uploads only (no folder)` vs `user-data/photos/*` selector, client-side JPEG compression before upload to `configs/{id}/uploads/{uploadId}`, `Swap`, `Up/Down` reorder, `Remove`, `Clear All`, and 3-stop gradient color pickers.
+    - **Music & Memory Book Settings**: `Music Category` (`friend`, `crush`, `maa`, `paa`, `all`) dynamically drives both `Starting Song` and Section 5 `Best / Finale Song`, alongside `memoryBook` toggles (`enabled`, `autoPlayPages`), `pageDurationMs`, `glitterParticles` (`0–5000`), and Cover/Intro/Closing text.
     - **Reset Default** & **Save to Firestore**.
 
 ## Notes

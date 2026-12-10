@@ -520,6 +520,28 @@ export class DancingPandasController {
     this.rafId = requestAnimationFrame(tick);
   }
 
+  async switchMode({ spritePreset, anchorElement, roamArea } = {}) {
+    if (['both', 'dancing_panda', 'purple_butterfly'].includes(spritePreset)) {
+      this.config.spritePreset = spritePreset;
+    }
+    if (anchorElement !== undefined) {
+      this.anchorElement = anchorElement;
+    }
+    if (roamArea === 'portrait' || roamArea === 'viewport') {
+      this.config.roamArea = roamArea;
+    }
+
+    if (!this.config.enabled || !this.canvas) return;
+    await this.loadSprites();
+    this.resize();
+    this.spawnDancers();
+    if (!this.running) {
+      await this.start();
+    } else if (this.reducedMotion) {
+      this.draw();
+    }
+  }
+
   stop() {
     this.running = false;
     if (this.rafId !== null) {

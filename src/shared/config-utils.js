@@ -8,6 +8,72 @@ export function isAuthorizedEditorEmail(email) {
   return AUTHORIZED_EDITOR_EMAILS.includes(String(email).trim().toLowerCase());
 }
 
+export const MEMORY_BOOK_TITLES = [
+  'A Moment to Remember',
+  'A Day Full of Smiles',
+  'Laughs We Will Keep',
+  'A Special Memory',
+  'Good Times, Great Vibes',
+  'A Memory to Treasure',
+  'The Little Moments',
+  'Happy Memories',
+  'Remember This?',
+  'So Many Smiles',
+];
+
+export const DEFAULT_MEMORY_BOOK = {
+  enabled: true,
+  coverTitle: 'A Little Book of Memories',
+  introQuote:
+    'A collection of beautiful moments, little smiles, and memories worth cherishing forever.',
+  closingTitle: 'More Beautiful Moments Ahead',
+  closingSubtitle: 'Wishing you countless reasons to smile.',
+  pageDurationMs: 4500,
+  autoPlayPages: true,
+  glitterParticles: 1800,
+  bestSongTrackIndex: 0,
+};
+
+export function buildMemoryBookPages(chapters, cfg) {
+  const photos = Array.isArray(chapters) ? chapters : [];
+  const mb = (cfg && cfg.memoryBook) || {};
+  const pages = [
+    {
+      type: 'cover',
+      title: String(mb.coverTitle || DEFAULT_MEMORY_BOOK.coverTitle),
+    },
+    {
+      type: 'intro',
+      quote: String(mb.introQuote || DEFAULT_MEMORY_BOOK.introQuote),
+      featurePhoto: photos[0] || null,
+    },
+  ];
+
+  photos.forEach((ch, idx) => {
+    const num = String(idx + 1).padStart(2, '0');
+    const fallbackTitle = MEMORY_BOOK_TITLES[idx % MEMORY_BOOK_TITLES.length];
+    pages.push({
+      type: 'memory',
+      index: idx,
+      memoryTag: `Memory ${num}`,
+      title: ch.title || fallbackTitle,
+      caption: ch.caption || 'Some moments hold a special place in our hearts forever.',
+      dateLabel: ch.label || '',
+      src: ch.src || '',
+      uploadId: ch.uploadId || '',
+      gradientStops: ch.gradientStops || DEFAULT_PALETTES[idx % DEFAULT_PALETTES.length],
+    });
+  });
+
+  pages.push({
+    type: 'closing',
+    title: String(mb.closingTitle || DEFAULT_MEMORY_BOOK.closingTitle),
+    subtitle: String(mb.closingSubtitle || DEFAULT_MEMORY_BOOK.closingSubtitle),
+  });
+
+  return pages;
+}
+
 export const DEFAULT_PALETTES = [
   ['#ffd6a5', '#ffa6c1', '#bdb2ff'],
   ['#ffe0b2', '#ffab91', '#f48fb1'],
@@ -430,6 +496,11 @@ export function buildDefaultConfigForId(id, baseConfig, manifest) {
     ...(cloned.cloth || {}),
   };
 
+  cloned.memoryBook = {
+    ...DEFAULT_MEMORY_BOOK,
+    ...(cloned.memoryBook || {}),
+  };
+
   return cloned;
 }
 
@@ -480,6 +551,10 @@ export function mergeConfigWithDefaults(remoteDoc, id, baseConfig, manifest) {
     cloth: {
       ...(defaults.cloth || {}),
       ...(remoteDoc.cloth || {}),
+    },
+    memoryBook: {
+      ...(defaults.memoryBook || {}),
+      ...(remoteDoc.memoryBook || {}),
     },
     animation: defaults.animation,
   };
@@ -575,6 +650,7 @@ export function encodeShareConfig(configObj) {
   const celebration = (configObj && configObj.celebration) || {};
   const pandas = (configObj && configObj.pandas) || {};
   const cloth = (configObj && configObj.cloth) || {};
+  const memoryBook = (configObj && configObj.memoryBook) || {};
 
   const payload = {
     v: 1,
@@ -606,6 +682,21 @@ export function encodeShareConfig(configObj) {
       pr: pandas.roamArea === 'portrait' ? 'portrait' : 'viewport',
       cl: cloth.enabled !== false,
     },
+    mb: {
+      en: memoryBook.enabled !== false,
+      ap: memoryBook.autoPlayPages !== false,
+      pd: Number.isFinite(Number(memoryBook.pageDurationMs))
+        ? Number(memoryBook.pageDurationMs)
+        : 4500,
+      gb: Number.isFinite(Number(memoryBook.glitterParticles))
+        ? Number(memoryBook.glitterParticles)
+        : 1800,
+      bs: Math.max(0, Number(memoryBook.bestSongTrackIndex) || 0),
+      ct: String(memoryBook.coverTitle || '').slice(0, 120),
+      iq: String(memoryBook.introQuote || '').slice(0, 320),
+      lt: String(memoryBook.closingTitle || '').slice(0, 120),
+      ls: String(memoryBook.closingSubtitle || '').slice(0, 200),
+    },
   };
 
   const json = JSON.stringify(payload);
@@ -632,6 +723,7 @@ export function decodeShareConfig(hashOrToken) {
 
     const p = parsed.p;
     const o = parsed.o || {};
+    const mb = parsed.mb || {};
     return {
       person: {
         name: String(p.n || ''),
@@ -680,6 +772,23 @@ export function decodeShareConfig(hashOrToken) {
       cloth: {
         enabled: o.cl !== false,
       },
+      memoryBook: {
+        enabled: mb.en !== false,
+        autoPlayPages: mb.ap !== false,
+        pageDurationMs: Math.min(
+          30000,
+          Math.max(1500, Number.isFinite(Number(mb.pd)) ? Number(mb.pd) : 4500)
+        ),
+        glitterParticles: Math.min(
+          5000,
+          Math.max(0, Number.isFinite(Number(mb.gb)) ? Math.round(Number(mb.gb)) : 1800)
+        ),
+        bestSongTrackIndex: Math.max(0, Number(mb.bs) || 0),
+        coverTitle: String(mb.ct || DEFAULT_MEMORY_BOOK.coverTitle),
+        introQuote: String(mb.iq || DEFAULT_MEMORY_BOOK.introQuote),
+        closingTitle: String(mb.lt || DEFAULT_MEMORY_BOOK.closingTitle),
+        closingSubtitle: String(mb.ls || DEFAULT_MEMORY_BOOK.closingSubtitle),
+      },
     };
   } catch {
     return null;
@@ -722,6 +831,10 @@ export function mergeClientDraftConfig(clientOverride, baseConfig, manifest) {
       ...(showcase.cloth || {}),
       ...(clientOverride.cloth || {}),
     },
+    memoryBook: {
+      ...(showcase.memoryBook || {}),
+      ...(clientOverride.memoryBook || {}),
+    },
   };
 
   if (Array.isArray(clientOverride.photos) && clientOverride.photos.length > 0) {
@@ -750,6 +863,7 @@ export function serializeConfigForFirestore(configObj, id, user) {
   const celebration = configObj.celebration || {};
   const pandas = configObj.pandas || {};
   const cloth = configObj.cloth || {};
+  const memoryBook = configObj.memoryBook || {};
 
   return {
     id,
@@ -833,6 +947,33 @@ export function serializeConfigForFirestore(configObj, id, user) {
     cloth: {
       enabled: cloth.enabled !== false,
       stiffness: Math.min(0.6, Math.max(0.05, Number(cloth.stiffness) || 0.24)),
+    },
+    memoryBook: {
+      enabled: memoryBook.enabled !== false,
+      autoPlayPages: memoryBook.autoPlayPages !== false,
+      pageDurationMs: Math.min(
+        30000,
+        Math.max(1500, Number(memoryBook.pageDurationMs) || 4500)
+      ),
+      glitterParticles: Math.min(
+        5000,
+        Math.max(
+          0,
+          Number.isFinite(Number(memoryBook.glitterParticles))
+            ? Math.round(Number(memoryBook.glitterParticles))
+            : 1800
+        )
+      ),
+      bestSongTrackIndex: Math.max(0, Number(memoryBook.bestSongTrackIndex) || 0),
+      coverTitle: String(memoryBook.coverTitle || DEFAULT_MEMORY_BOOK.coverTitle).slice(0, 120),
+      introQuote: String(memoryBook.introQuote || DEFAULT_MEMORY_BOOK.introQuote).slice(0, 400),
+      closingTitle: String(memoryBook.closingTitle || DEFAULT_MEMORY_BOOK.closingTitle).slice(
+        0,
+        120
+      ),
+      closingSubtitle: String(
+        memoryBook.closingSubtitle || DEFAULT_MEMORY_BOOK.closingSubtitle
+      ).slice(0, 200),
     },
     updatedByUid: user.uid,
   };

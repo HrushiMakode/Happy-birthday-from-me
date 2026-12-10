@@ -6,6 +6,7 @@ import {
 } from './client-studio.js';
 import { ClothMeshController } from './cloth-mesh.js';
 import {
+  formatTrackTitle,
   isKnownDefaultId,
   mergeConfigWithDefaults,
   parseRoute,
@@ -15,6 +16,7 @@ import {
 import { DancingPandasController } from '../effects/dancing-pandas.js';
 import { fetchConfigDoc, fetchUploadedPhoto } from '../shared/firebase-client.js';
 import { HeartsOverlayController } from '../effects/hearts.js';
+import { MemoryBookController } from './memory-book.js';
 import { MusicPlayer } from './music-player.js';
 
 const baseConfig = window.BIRTHDAY_CONFIG || {};
@@ -61,6 +63,8 @@ const musicBarEl = document.getElementById('music-bar');
 const btnMusicToggle = document.getElementById('btn-music-toggle');
 const musicTitleEl = document.getElementById('music-title');
 const btnMusicNext = document.getElementById('btn-music-next');
+const btnOpenBook = document.getElementById('btn-open-book');
+const memoryBookOverlayEl = document.getElementById('memory-book-overlay');
 
 const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -407,6 +411,78 @@ async function init() {
     cloth.syncSize(renderer.cssWidth, renderer.cssHeight, dpr);
   }
 
+  const memoryBookCfg = cfg.memoryBook || {};
+  const memoryBookEnabled = memoryBookCfg.enabled !== false && chapters.length > 0;
+  const viewedSlides = new Set([0]);
+  let bookAutoTriggered = false;
+  let singleSlideBookTimer = null;
+  let memoryBook = null;
+
+  async function openMemoryBookFinale() {
+    if (!memoryBook || memoryBook.isOpen) return;
+    bookAutoTriggered = true;
+    if (singleSlideBookTimer !== null) {
+      window.clearTimeout(singleSlideBookTimer);
+      singleSlideBookTimer = null;
+    }
+    stopAutoPlay();
+    memoryBook.open();
+
+    if (cfg.pandas && cfg.pandas.enabled !== false) {
+      pandaCanvasEl.classList.add('is-above-book');
+      pandas
+        .switchMode({
+          spritePreset: 'purple_butterfly',
+          anchorElement: memoryBook.getBookStageElement(),
+          roamArea: 'portrait',
+        })
+        .catch(() => {});
+    }
+
+    if (player && resolvedMusic.tracks.length > 0) {
+      const len = resolvedMusic.tracks.length;
+      const bestIdx = ((Number(memoryBookCfg.bestSongTrackIndex) || 0) % len + len) % len;
+      player.playTrackAt(bestIdx, { fullSong: true, loop: true }).catch(() => {});
+      memoryBook.setMusicLabel(`Best Song: ${formatTrackTitle(resolvedMusic.tracks[bestIdx])}`);
+    }
+  }
+
+  if (memoryBookEnabled && memoryBookOverlayEl) {
+    if (btnOpenBook) {
+      btnOpenBook.hidden = false;
+      btnOpenBook.addEventListener('click', () => openMemoryBookFinale());
+    }
+
+    memoryBook = new MemoryBookController({
+      overlayEl: memoryBookOverlayEl,
+      chapters,
+      config: cfg,
+      reducedMotion: prefersReducedMotion,
+      resolveImageUrl: async (ch) => {
+        const img = await loadChapterImage(ch, id);
+        return img.src;
+      },
+      onClose: () => {
+        pandaCanvasEl.classList.remove('is-above-book');
+        if (cfg.pandas && cfg.pandas.enabled !== false) {
+          pandas
+            .switchMode({
+              spritePreset: cfg.pandas.spritePreset || 'both',
+              anchorElement: canvas,
+              roamArea: cfg.pandas.roamArea || 'viewport',
+            })
+            .catch(() => {});
+        }
+        if (player) {
+          player.restoreClipPlayback();
+        }
+        if (hasMultiple && (!cfg.slideshow || cfg.slideshow.startAutoPlay !== false)) {
+          startAutoPlay();
+        }
+      },
+    });
+  }
+
   const hasMultiple = chapters.length > 1;
   chapterNavEl.hidden = !hasMultiple;
 
@@ -426,6 +502,7 @@ async function init() {
       const img = await loadChapterImage(chapter, id);
       hideStatus();
       activeIndex = wrapped;
+      viewedSlides.add(wrapped);
       applyAmbientPalette(chapter, cfg);
       updateChapterUI(chapter, false);
       renderer.transitionTo(
@@ -442,6 +519,7 @@ async function init() {
   }
 
   onSongTrackChanged = () => {
+    if (memoryBook && memoryBook.isOpen) return;
     if (!hasMultiple) {
       celebration.popPartyPoppers();
     } else if (!isAutoPlaying) {
@@ -456,6 +534,15 @@ async function init() {
     btnAuto.setAttribute('aria-pressed', 'true');
     const interval = (cfg.slideshow && cfg.slideshow.autoPlayMs) || 5000;
     autoTimer = window.setInterval(() => {
+      if (
+        memoryBook &&
+        memoryBookEnabled &&
+        !bookAutoTriggered &&
+        viewedSlides.size >= chapters.length
+      ) {
+        openMemoryBookFinale();
+        return;
+      }
       goToChapter(activeIndex + 1, false);
     }, interval);
   }
@@ -492,6 +579,12 @@ async function init() {
       if (!introOverlay.classList.contains('is-hidden')) return;
       const tag = event.target && event.target.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (memoryBook && memoryBook.isOpen) {
+        if (event.key === 'ArrowRight') memoryBook.goToPage(memoryBook.activeIndex + 1, true);
+        else if (event.key === 'ArrowLeft') memoryBook.goToPage(memoryBook.activeIndex - 1, true);
+        else if (event.key === 'Escape') memoryBook.close();
+        return;
+      }
       if (event.key === 'ArrowRight') {
         goToChapter(activeIndex + 1, true);
       } else if (event.key === 'ArrowLeft') {
@@ -570,6 +663,14 @@ async function init() {
 
     if (hasMultiple && (!cfg.slideshow || cfg.slideshow.startAutoPlay !== false)) {
       startAutoPlay();
+    } else if (!hasMultiple && memoryBook && memoryBookEnabled && !bookAutoTriggered) {
+      const waitMs = Math.max(
+        (cfg.slideshow && cfg.slideshow.autoPlayMs) || 5000,
+        ((cfg.photoReveal && cfg.photoReveal.delayMs) || 2000) + 2500
+      );
+      singleSlideBookTimer = window.setTimeout(() => {
+        openMemoryBookFinale();
+      }, waitMs);
     }
   };
 

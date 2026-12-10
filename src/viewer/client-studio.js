@@ -106,8 +106,12 @@ export function initClientStudio({
   const musicCategorySelect = document.getElementById('try-music-category');
   const musicTrackSelect = document.getElementById('try-music-track');
   const musicClipInput = document.getElementById('try-music-clip');
+  const bestSongSelect = document.getElementById('try-best-song');
+  const bookTitleInput = document.getElementById('try-book-title');
+  const bookGlitterInput = document.getElementById('try-book-glitter');
 
   const optAutoplay = document.getElementById('try-opt-autoplay');
+  const optBook = document.getElementById('try-opt-book');
   const optMusic = document.getElementById('try-opt-music');
   const optBalloons = document.getElementById('try-opt-balloons');
   const optConfetti = document.getElementById('try-opt-confetti');
@@ -171,27 +175,35 @@ export function initClientStudio({
     });
   }
 
-  function populateTracks(category, selectedIdx = 0) {
-    musicTrackSelect.innerHTML = '';
+  function populateTracks(category, selectedIdx = 0, selectedBestIdx = 0) {
+    const targets = [
+      { el: musicTrackSelect, idx: selectedIdx },
+      { el: bestSongSelect, idx: selectedBestIdx },
+    ];
     const { tracks, usedFallback } = resolveMusicTracks(musicManifest, category);
-    if (!tracks.length) {
-      const opt = document.createElement('option');
-      opt.value = '0';
-      opt.textContent = 'No tracks found';
-      musicTrackSelect.appendChild(opt);
-      return;
-    }
-    tracks.forEach((fileName, idx) => {
-      const opt = document.createElement('option');
-      opt.value = String(idx);
-      const prefix = usedFallback ? 'Fallback · ' : '';
-      opt.textContent = `${prefix}${String(idx + 1).padStart(2, '0')} · ${formatTrackTitle(
-        fileName
-      )}`;
-      musicTrackSelect.appendChild(opt);
+
+    targets.forEach(({ el, idx: chosen }) => {
+      if (!el) return;
+      el.innerHTML = '';
+      if (!tracks.length) {
+        const opt = document.createElement('option');
+        opt.value = '0';
+        opt.textContent = 'No tracks found';
+        el.appendChild(opt);
+        return;
+      }
+      tracks.forEach((fileName, idx) => {
+        const opt = document.createElement('option');
+        opt.value = String(idx);
+        const prefix = usedFallback ? 'Fallback · ' : '';
+        opt.textContent = `${prefix}${String(idx + 1).padStart(2, '0')} · ${formatTrackTitle(
+          fileName
+        )}`;
+        el.appendChild(opt);
+      });
+      const safeIdx = Math.min(Math.max(0, Number(chosen) || 0), tracks.length - 1);
+      el.value = String(safeIdx);
     });
-    const safeIdx = Math.min(Math.max(0, Number(selectedIdx) || 0), tracks.length - 1);
-    musicTrackSelect.value = String(safeIdx);
   }
 
   function renderThumbs() {
@@ -225,6 +237,7 @@ export function initClientStudio({
     const celebration = activeConfig.celebration || {};
     const pandas = activeConfig.pandas || {};
     const cloth = activeConfig.cloth || {};
+    const memoryBook = activeConfig.memoryBook || {};
 
     const isShowcase = source === 'showcase';
     nameInput.value = person.name || '';
@@ -247,12 +260,21 @@ export function initClientStudio({
     spriteRoamSelect.value = pandas.roamArea === 'portrait' ? 'portrait' : 'viewport';
     const activeCat = music.category || 'friend';
     populateMusicCategories(activeCat);
-    populateTracks(activeCat, music.startTrackIndex || 0);
+    populateTracks(activeCat, music.startTrackIndex || 0, memoryBook.bestSongTrackIndex || 0);
+    if (bookTitleInput) {
+      bookTitleInput.value = memoryBook.coverTitle || 'A Little Book of Memories';
+    }
+    if (bookGlitterInput) {
+      bookGlitterInput.value = Number.isFinite(Number(memoryBook.glitterParticles))
+        ? Number(memoryBook.glitterParticles)
+        : 1800;
+    }
     musicClipInput.value = Number.isFinite(Number(music.clipDurationSec))
       ? Number(music.clipDurationSec)
       : 10;
 
     optAutoplay.checked = slideshow.startAutoPlay !== false;
+    if (optBook) optBook.checked = memoryBook.enabled !== false;
     optMusic.checked = music.enabled !== false;
     optBalloons.checked = celebration.balloonsEnabled !== false;
     optConfetti.checked = celebration.confettiOnPhotoChange !== false;
@@ -306,6 +328,23 @@ export function initClientStudio({
       cloth: {
         enabled: optCloth.checked,
       },
+      memoryBook: {
+        enabled: optBook ? optBook.checked : true,
+        glitterParticles: bookGlitterInput
+          ? Math.min(
+              5000,
+              Math.max(
+                0,
+                Number.isFinite(Number(bookGlitterInput.value))
+                  ? Math.round(Number(bookGlitterInput.value))
+                  : 1800
+              )
+            )
+          : 1800,
+        bestSongTrackIndex: bestSongSelect ? Number(bestSongSelect.value) || 0 : 0,
+        coverTitle:
+          (bookTitleInput && bookTitleInput.value.trim()) || 'A Little Book of Memories',
+      },
     };
   }
 
@@ -327,7 +366,7 @@ export function initClientStudio({
   btnOpenTry.addEventListener('click', openDrawer);
   btnCloseTry.addEventListener('click', closeDrawer);
   musicCategorySelect.addEventListener('change', () => {
-    populateTracks(musicCategorySelect.value, 0);
+    populateTracks(musicCategorySelect.value, 0, 0);
   });
 
   window.addEventListener('keydown', (event) => {

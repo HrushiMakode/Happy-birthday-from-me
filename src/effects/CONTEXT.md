@@ -11,6 +11,8 @@ Self-contained Canvas and DOM animation controllers instantiated by `src/viewer/
 - `dancing-pandas.js` — Exports `DancingPandasController`, `computeResponsiveBaseSize`, `computeViewportBounds`, and `getSpriteFrameRect`:
   - Reads sprite metadata from `window.SPRITE_MANIFEST` (defaulting `spritePreset: 'both'` to alternate `dancing_panda` and `purple_butterfly`).
   - Uses `getSpriteFrameRect` for proportional cell slicing (`cols x rows`) across variable-resolution sprite sheets and `computeResponsiveBaseSize` for viewport-responsive sizing.
-  - Supports `roamArea`: `'viewport'` (full padded viewport via `computeViewportBounds`, clearing the top balloon bar) or `'portrait'` (tight perimeter box around `#ascii-canvas`), both gently deflecting around the portrait center and emitting fading red heart trails.
+  - Supports `roamArea`: `'viewport'` (full padded viewport via `computeViewportBounds`, clearing the top balloon bar) or `'portrait'` (tight perimeter box around `#ascii-canvas`), plus `switchMode({ spritePreset, anchorElement, roamArea })` to transition into `purple_butterfly` circling the Memory Book with heart trails.
 - `hearts.js` — Exports `HeartsOverlayController`:
   - Draws gentle falling red heart particles over the portrait `#hearts-canvas`.
+- `book-glitter.js` — Exports `BookGlitterBurst`, `computeGlitterParticleCount`, and `getGlitterPaletteForPage`:
+  - Breaks turning Memory Book pages apart into configurable swirling star/glitter particles (`0–5000`, default `1800` desktop / scaled on `<720px` mobile with `1000` floor when `>= 1000`) across the page rectangle on both `Next` and `Prev`.

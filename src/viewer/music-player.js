@@ -24,10 +24,12 @@ export class MusicPlayer {
         : 0;
 
     const rawClip = options.clipDurationSec;
-    this.clipDurationSec = Math.max(
+    this.baseClipDurationSec = Math.max(
       0,
       Number.isFinite(Number(rawClip)) ? Number(rawClip) : 10
     );
+    this.clipDurationSec = this.baseClipDurationSec;
+    this.loopCurrentTrack = false;
 
     this.onChange = typeof options.onChange === 'function' ? options.onChange : () => {};
     this.onTrackChange =
@@ -41,6 +43,11 @@ export class MusicPlayer {
     this.audio.preload = 'metadata';
 
     this.audio.addEventListener('ended', () => {
+      if (this.loopCurrentTrack) {
+        this.audio.currentTime = 0;
+        this.play().catch(() => {});
+        return;
+      }
       this.next(true);
     });
 
@@ -160,5 +167,34 @@ export class MusicPlayer {
     if (autoPlay || this.isPlaying) {
       await this.play();
     }
+  }
+
+  async playTrackAt(index, { fullSong = false, loop = false, autoPlay = true } = {}) {
+    if (!this.enabled || !this.tracks.length) return;
+    this.advancingClip = false;
+    this.loopCurrentTrack = Boolean(loop);
+    this.clipDurationSec = fullSong ? 0 : this.baseClipDurationSec;
+    const targetIdx =
+      ((Number(index) || 0) % this.tracks.length + this.tracks.length) % this.tracks.length;
+    this.currentIndex = targetIdx;
+    this.audio.volume = 1;
+    this.audio.src = this.tracks[this.currentIndex].src;
+    try {
+      this.audio.currentTime = 0;
+    } catch {
+      // Ignore if metadata not loaded yet
+    }
+    this.emitState();
+    if (autoPlay && !this.userPaused) {
+      await this.play();
+    }
+  }
+
+  restoreClipPlayback() {
+    this.loopCurrentTrack = false;
+    this.clipDurationSec = this.baseClipDurationSec;
+    this.advancingClip = false;
+    this.audio.volume = 1;
+    this.emitState();
   }
 }

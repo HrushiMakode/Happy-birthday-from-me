@@ -9,6 +9,7 @@ Consumed by both `src/viewer/app.js` and `configs/configs-app.js`. Keep this fol
   - **Route & ID validation**: `parseRoute(pathname, search, baseConfig)`, `isValidConfigId(id)`, `generateShortId(length = 6)`, `getDefaultConfigId(baseConfig)`, `isKnownDefaultId(id, baseConfig, manifest)`.
     - Keep `RESERVED_IDS` updated whenever adding top-level files or folders in the repo root.
   - **Config resolution & serialization**: `resolveChaptersForConfig(cfg, manifest)`, `buildDefaultConfigForId(id, baseConfig, manifest)`, `mergeConfigWithDefaults(remoteDoc, id, baseConfig, manifest)`, `serializeConfigForFirestore(configObj, id, user)`.
+  - **Root showcase, sharing & music/book helpers**: `buildRootShowcaseConfig`, `encodeShareConfig`, `decodeShareConfig`, `mergeClientDraftConfig` (`#c=` URLs), `getMusicCategories`, `resolveMusicTracks`, `DEFAULT_MEMORY_BOOK`, `MEMORY_BOOK_TITLES`, `buildMemoryBookPages`.
   - **Formatting & color helpers**: `DEFAULT_PALETTES`, `rgbToHex`, `hexToRgb`, `normalizeStopsToRgb`, `normalizeStopsToHex`, `formatTrackTitle`, `normalizePhotoSrc`.
 - `firebase-client.js`
   - Initializes Firebase Web SDK `11.1.0` (`FIREBASE_WEB_CONFIG`) connected to named Enterprise Firestore database `FIRESTORE_DATABASE_ID = 'birthday-db'`.

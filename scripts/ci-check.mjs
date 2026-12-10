@@ -14,7 +14,9 @@ const JS_FILES = [
   'src/viewer/ascii-renderer.js',
   'src/viewer/client-studio.js',
   'src/viewer/cloth-mesh.js',
+  'src/viewer/memory-book.js',
   'src/viewer/music-player.js',
+  'src/effects/book-glitter.js',
   'src/effects/celebration.js',
   'src/effects/dancing-pandas.js',
   'src/effects/hearts.js',
@@ -44,12 +46,14 @@ const {
   isValidConfigId,
   buildRootShowcaseConfig,
   buildDefaultConfigForId,
+  buildMemoryBookPages,
   encodeShareConfig,
   decodeShareConfig,
   formatTrackTitle,
   getMusicCategories,
   resolveChaptersForConfig,
   resolveMusicTracks,
+  serializeConfigForFirestore,
 } = await import(path.join(ROOT_DIR, 'src/shared/config-utils.js'));
 
 assert.equal(parseRoute('/', '', baseConfig).isRoot, true);
@@ -94,6 +98,17 @@ const tok = encodeShareConfig({
   music: { enabled: false, category: 'crush', startTrackIndex: 1, clipDurationSec: 15 },
   slideshow: { startAutoPlay: false, autoPlayMs: 7000 },
   pandas: { enabled: true, spritePreset: 'purple_butterfly', roamArea: 'portrait' },
+  memoryBook: {
+    enabled: false,
+    autoPlayPages: false,
+    pageDurationMs: 6000,
+    glitterParticles: 2600,
+    bestSongTrackIndex: 2,
+    coverTitle: 'Our Little Album',
+    introQuote: 'Every smile saved here.',
+    closingTitle: 'To Many More',
+    closingSubtitle: 'Always cheering for you.',
+  },
 });
 const decoded = decodeShareConfig(`#c=${tok}`);
 assert.equal(decoded.person.headline, showcase.person.headline);
@@ -102,6 +117,27 @@ assert.equal(decoded.music.category, 'crush');
 assert.equal(decoded.slideshow.startAutoPlay, false);
 assert.equal(decoded.slideshow.autoPlayMs, 7000);
 assert.equal(decoded.pandas.roamArea, 'portrait');
+assert.equal(decoded.memoryBook.enabled, false);
+assert.equal(decoded.memoryBook.autoPlayPages, false);
+assert.equal(decoded.memoryBook.pageDurationMs, 6000);
+assert.equal(decoded.memoryBook.glitterParticles, 2600);
+assert.equal(decoded.memoryBook.bestSongTrackIndex, 2);
+assert.equal(decoded.memoryBook.coverTitle, 'Our Little Album');
+
+assert.equal(showcase.memoryBook.enabled, true);
+assert.equal(showcase.memoryBook.pageDurationMs, 4500);
+assert.equal(showcase.memoryBook.glitterParticles, 1800);
+const bookPages = buildMemoryBookPages(showcase.photos, showcase);
+assert.equal(bookPages.length, showcase.photos.length + 3);
+assert.equal(bookPages[0].type, 'cover');
+assert.equal(bookPages[1].type, 'intro');
+assert.equal(bookPages[2].type, 'memory');
+assert.equal(bookPages[bookPages.length - 1].type, 'closing');
+
+const firestorePayload = serializeConfigForFirestore(showcase, 'demo1', { uid: 'u1' });
+assert.equal(firestorePayload.memoryBook.enabled, true);
+assert.equal(firestorePayload.memoryBook.glitterParticles, 1800);
+assert.equal(firestorePayload.memoryBook.bestSongTrackIndex, 0);
 
 assert.equal(
   resolveChaptersForConfig(

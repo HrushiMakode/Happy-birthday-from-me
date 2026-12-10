@@ -25,12 +25,12 @@ A zero-build static web application for personalized birthday surprise pages ren
 
 Read the local `CONTEXT.md` inside any subdirectory before modifying files there:
 
-- `config.js` — Global default template (`window.BIRTHDAY_CONFIG`) for person copy, ASCII/morph settings, slideshow, `photoReveal`, `music`, `celebration`, `pandas`, and `cloth`.
+- `config.js` — Global default template (`window.BIRTHDAY_CONFIG`) for person copy, ASCII/morph settings, slideshow, `photoReveal`, `music`, `celebration`, `pandas`, `cloth`, and `memoryBook`.
 - `photos-manifest.js` — Auto-generated globals (`window.PHOTO_MANIFEST`, `window.MUSIC_MANIFEST`, `window.SPRITE_MANIFEST`) written by `scripts/sync-photos.mjs`.
 - `src/` ([src/CONTEXT.md](src/CONTEXT.md)) — Client source organized strictly in one-way layers:
   - `src/shared/` ([src/shared/CONTEXT.md](src/shared/CONTEXT.md)) — Domain logic, route parsing, config merging/serialization (`config-utils.js`), and Firebase Auth/Firestore client (`firebase-client.js`). **Must stay free of DOM viewer/studio coupling.**
-  - `src/viewer/` ([src/viewer/CONTEXT.md](src/viewer/CONTEXT.md)) — Public wish viewer (`app.js`, `viewer.css`, `ascii-renderer.js`, `cloth-mesh.js`, `music-player.js`). May import from `../shared/*` and `../effects/*`.
-  - `src/effects/` ([src/effects/CONTEXT.md](src/effects/CONTEXT.md)) — Self-contained visual overlays (`celebration.js`, `dancing-pandas.js`, `hearts.js`). Should stay isolated from routing/Firestore.
+  - `src/viewer/` ([src/viewer/CONTEXT.md](src/viewer/CONTEXT.md), [memory-book-context.md](src/viewer/memory-book-context.md)) — Public wish viewer (`app.js`, `viewer.css`, `ascii-renderer.js`, `cloth-mesh.js`, `music-player.js`, `memory-book.js`, `memory-book.css`, `client-studio.js`). May import from `../shared/*` and `../effects/*`.
+  - `src/effects/` ([src/effects/CONTEXT.md](src/effects/CONTEXT.md)) — Self-contained visual overlays (`celebration.js`, `dancing-pandas.js`, `hearts.js`, `book-glitter.js`). Should stay isolated from routing/Firestore.
 - `configs/` ([configs/CONTEXT.md](configs/CONTEXT.md)) — Protected `/configs` and `/configs/{id}` dashboard & editor UI (`index.html`, `configs.css`, `configs-app.js`). May import from `../src/shared/*`.
 - `scripts/` ([scripts/CONTEXT.md](scripts/CONTEXT.md)) — Local Node dev server (`dev-server.mjs`) and media manifest scanner (`sync-photos.mjs`).
 - `user-data/` ([user-data/CONTEXT.md](user-data/CONTEXT.md)) — Static media assets under `music/`, `photos/`, and `sprite_sheet/`.
@@ -38,7 +38,7 @@ Read the local `CONTEXT.md` inside any subdirectory before modifying files there
 ## Firestore Data Model & Security Invariants
 
 - **Collections**:
-  - `configs/{configId}` — Serialized wish config (`person`, `photos`, `ascii`, `morph`, `slideshow`, `photoReveal`, `music`, `celebration`, `pandas`, `cloth`, `updatedByUid`, `updatedAt`).
+  - `configs/{configId}` — Serialized wish config (`person`, `photos`, `ascii`, `morph`, `slideshow`, `photoReveal`, `music`, `celebration`, `pandas`, `cloth`, `memoryBook`, `updatedByUid`, `updatedAt`).
   - `configs/{configId}/uploads/{uploadId}` — Compressed base64 JPEG `dataUrl` image documents uploaded from `/configs/{id}` (`mimeType`, `dataUrl`, `size`, `updatedByUid`, `updatedAt`).
 - **Authorized Editors**: `makoderakhi@gmail.com` and `makodehrushikesh@gmail.com` (`AUTHORIZED_EDITOR_EMAILS` in `src/shared/config-utils.js` AND `isAuthorizedEditor()` in `firestore.rules` — **both must stay in sync**).
 - **Security Rules Workflow**: Always delegate edits to `firestore.rules` to the `firestore-rules-author` subagent rather than editing rules directly. Never import `firebase-firestore-pipelines.js` on Firebase `11.1.0` CDN (returns HTTP 404); use `firebase-firestore.js` `getDocs()`.

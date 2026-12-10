@@ -114,6 +114,16 @@ const optTintStrength = document.getElementById('opt-tint-strength');
 const optGlow = document.getElementById('opt-glow');
 const optCharset = document.getElementById('opt-charset');
 
+const optBookEnabled = document.getElementById('opt-book-enabled');
+const optBookAutoplay = document.getElementById('opt-book-autoplay');
+const optBookBestSong = document.getElementById('opt-book-best-song');
+const optBookPageMs = document.getElementById('opt-book-page-ms');
+const optBookGlitter = document.getElementById('opt-book-glitter');
+const optBookCoverTitle = document.getElementById('opt-book-cover-title');
+const optBookIntroQuote = document.getElementById('opt-book-intro-quote');
+const optBookClosingTitle = document.getElementById('opt-book-closing-title');
+const optBookClosingSubtitle = document.getElementById('opt-book-closing-subtitle');
+
 let signedInUser = null;
 let studioInitialized = false;
 let currentEditId = route.id;
@@ -378,26 +388,34 @@ function populateMusicCategories(selectedCategory) {
   });
 }
 
-function populateMusicOptions(category = 'friend', selectedIdx = 0) {
-  optMusicStart.innerHTML = '';
+function populateMusicOptions(category = 'friend', selectedIdx = 0, selectedBestIdx = 0) {
+  const targets = [
+    { el: optMusicStart, idx: selectedIdx },
+    { el: optBookBestSong, idx: selectedBestIdx },
+  ];
   const { tracks, usedFallback } = resolveMusicTracks(musicManifest, category);
-  if (!tracks.length) {
-    const opt = document.createElement('option');
-    opt.value = '0';
-    opt.textContent = 'No songs in user-data/music/';
-    optMusicStart.appendChild(opt);
-    return;
-  }
 
-  tracks.forEach((fileName, idx) => {
-    const opt = document.createElement('option');
-    opt.value = String(idx);
-    const prefix = usedFallback ? 'Fallback · ' : '';
-    opt.textContent = `${prefix}${String(idx + 1).padStart(2, '0')} · ${formatTrackTitle(fileName)}`;
-    optMusicStart.appendChild(opt);
+  targets.forEach(({ el, idx: chosen }) => {
+    if (!el) return;
+    el.innerHTML = '';
+    if (!tracks.length) {
+      const opt = document.createElement('option');
+      opt.value = '0';
+      opt.textContent = 'No songs in user-data/music/';
+      el.appendChild(opt);
+      return;
+    }
+
+    tracks.forEach((fileName, idx) => {
+      const opt = document.createElement('option');
+      opt.value = String(idx);
+      const prefix = usedFallback ? 'Fallback · ' : '';
+      opt.textContent = `${prefix}${String(idx + 1).padStart(2, '0')} · ${formatTrackTitle(fileName)}`;
+      el.appendChild(opt);
+    });
+    const safeIdx = Math.min(Math.max(0, Number(chosen) || 0), tracks.length - 1);
+    el.value = String(safeIdx);
   });
-  const safeIdx = Math.min(Math.max(0, Number(selectedIdx) || 0), tracks.length - 1);
-  optMusicStart.value = String(safeIdx);
 }
 
 function syncPhotosFromState(useExistingConfigOrder) {
@@ -622,9 +640,14 @@ function populateForm() {
   fromInput.value = person.from || '';
 
   const music = stateConfig.music || {};
+  const memoryBook = stateConfig.memoryBook || {};
   const activeCat = music.category || 'friend';
   populateMusicCategories(activeCat);
-  populateMusicOptions(activeCat, music.startTrackIndex || 0);
+  populateMusicOptions(
+    activeCat,
+    music.startTrackIndex || 0,
+    memoryBook.bestSongTrackIndex || 0
+  );
   const celebration = stateConfig.celebration || {};
   const pandas = stateConfig.pandas || {};
   const cloth = stateConfig.cloth || {};
@@ -666,6 +689,20 @@ function populateForm() {
   optTintStrength.value = (ascii.gradientTint && ascii.gradientTint.strength) ?? 0.34;
   optGlow.value = ascii.glowAlpha ?? 0.22;
   optCharset.value = ascii.charset || ' .,:;+*?%S#@';
+
+  optBookEnabled.checked = memoryBook.enabled !== false;
+  optBookAutoplay.checked = memoryBook.autoPlayPages !== false;
+  optBookPageMs.value = memoryBook.pageDurationMs || 4500;
+  optBookGlitter.value = Number.isFinite(Number(memoryBook.glitterParticles))
+    ? Number(memoryBook.glitterParticles)
+    : 1800;
+  optBookCoverTitle.value = memoryBook.coverTitle || 'A Little Book of Memories';
+  optBookIntroQuote.value =
+    memoryBook.introQuote ||
+    'A collection of beautiful moments, little smiles, and memories worth cherishing forever.';
+  optBookClosingTitle.value = memoryBook.closingTitle || 'More Beautiful Moments Ahead';
+  optBookClosingSubtitle.value =
+    memoryBook.closingSubtitle || 'Wishing you countless reasons to smile.';
 
   syncPhotosFromState(true);
   renderPhotosList();
@@ -752,6 +789,26 @@ function buildUpdatedConfig() {
       enabled: optRevealEnabled.checked,
       delayMs: Math.min(30000, Math.max(0, Number(optRevealDelay.value) || 0)),
       fadeDurationMs: Math.min(10000, Math.max(0, Number(optRevealFade.value) || 0)),
+    },
+    memoryBook: {
+      enabled: optBookEnabled.checked,
+      autoPlayPages: optBookAutoplay.checked,
+      pageDurationMs: Math.min(30000, Math.max(1500, Number(optBookPageMs.value) || 4500)),
+      glitterParticles: Math.min(
+        5000,
+        Math.max(
+          0,
+          Number.isFinite(Number(optBookGlitter.value)) ? Math.round(Number(optBookGlitter.value)) : 1800
+        )
+      ),
+      bestSongTrackIndex: Number(optBookBestSong.value) || 0,
+      coverTitle: optBookCoverTitle.value.trim() || 'A Little Book of Memories',
+      introQuote:
+        optBookIntroQuote.value.trim() ||
+        'A collection of beautiful moments, little smiles, and memories worth cherishing forever.',
+      closingTitle: optBookClosingTitle.value.trim() || 'More Beautiful Moments Ahead',
+      closingSubtitle:
+        optBookClosingSubtitle.value.trim() || 'Wishing you countless reasons to smile.',
     },
   };
 }
@@ -1018,7 +1075,7 @@ usernameSelect.addEventListener('change', () => {
 });
 
 optMusicCategory.addEventListener('change', () => {
-  populateMusicOptions(optMusicCategory.value, 0);
+  populateMusicOptions(optMusicCategory.value, 0, 0);
 });
 
 btnUploadPhotos.addEventListener('click', () => fileUploadInput.click());

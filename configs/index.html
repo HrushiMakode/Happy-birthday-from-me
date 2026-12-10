@@ -432,6 +432,66 @@
               <input id="opt-charset" class="input input--mono" type="text" />
             </label>
           </section>
+
+          <section class="card" aria-labelledby="sec-book">
+            <div class="card-head">
+              <h2 id="sec-book" class="card-title">5. A Little Book of Memories (Finale)</h2>
+              <p class="card-sub">
+                Scrapbook finale that plays automatically after all slides, with purple butterflies and your chosen Best Song.
+              </p>
+            </div>
+
+            <div class="grid-2">
+              <label class="toggle-field">
+                <input id="opt-book-enabled" type="checkbox" />
+                <span>Open "A Little Book of Memories" after slideshow</span>
+              </label>
+
+              <label class="toggle-field">
+                <input id="opt-book-autoplay" type="checkbox" />
+                <span>Auto-turn scrapbook pages smoothly</span>
+              </label>
+            </div>
+
+            <div class="grid-4">
+              <label class="field">
+                <span class="field-label">Best / Finale Song (from category)</span>
+                <select id="opt-book-best-song" class="input"></select>
+              </label>
+
+              <label class="field">
+                <span class="field-label">Page Flip Interval (ms)</span>
+                <input id="opt-book-page-ms" class="input" type="number" min="1500" max="30000" step="250" />
+              </label>
+
+              <label class="field">
+                <span class="field-label">Flip Glitter Particles (0–5000)</span>
+                <input id="opt-book-glitter" class="input" type="number" min="0" max="5000" step="100" />
+              </label>
+
+              <label class="field">
+                <span class="field-label">Book Cover Title</span>
+                <input id="opt-book-cover-title" class="input" type="text" placeholder="A Little Book of Memories" />
+              </label>
+            </div>
+
+            <label class="field">
+              <span class="field-label">Intro Spread Quote</span>
+              <textarea id="opt-book-intro-quote" class="input textarea" rows="2"></textarea>
+            </label>
+
+            <div class="grid-2">
+              <label class="field">
+                <span class="field-label">Closing Page Title</span>
+                <input id="opt-book-closing-title" class="input" type="text" placeholder="More Beautiful Moments Ahead" />
+              </label>
+
+              <label class="field">
+                <span class="field-label">Closing Page Subtitle</span>
+                <input id="opt-book-closing-subtitle" class="input" type="text" placeholder="Wishing you countless reasons to smile." />
+              </label>
+            </div>
+          </section>
         </div>
       </main>
     </div>

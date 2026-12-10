@@ -1,0 +1,457 @@
+import { BookGlitterBurst } from '../effects/book-glitter.js';
+import { buildMemoryBookPages } from '../shared/config-utils.js';
+
+function createEl(tag, className, text) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+
+function createSvgMarkup(html) {
+  const wrap = document.createElement('div');
+  wrap.innerHTML = html.trim();
+  return wrap.firstElementChild;
+}
+
+const BUTTERFLY_BADGE_SVG = `
+  <svg viewBox="0 0 64 56" class="mb-deco mb-deco--butterfly" aria-hidden="true">
+    <path d="M31 28 C20 8, 4 10, 8 26 C11 35, 22 33, 31 28Z" fill="#c79cf0" stroke="#7d4fa3" stroke-width="1.4"/>
+    <path d="M33 28 C44 8, 60 10, 56 26 C53 35, 42 33, 33 28Z" fill="#d8b4f8" stroke="#7d4fa3" stroke-width="1.4"/>
+    <path d="M31 30 C21 32, 12 43, 18 48 C25 52, 30 41, 31 30Z" fill="#b483e0" stroke="#7d4fa3" stroke-width="1.3"/>
+    <path d="M33 30 C43 32, 52 43, 46 48 C39 52, 34 41, 33 30Z" fill="#c79cf0" stroke="#7d4fa3" stroke-width="1.3"/>
+    <ellipse cx="32" cy="30" rx="2.2" ry="12" fill="#4f2d6d"/>
+  </svg>
+`;
+
+const LAVENDER_SPRIG_SVG = `
+  <svg viewBox="0 0 60 120" class="mb-deco mb-deco--lavender" aria-hidden="true">
+    <path d="M30 114 Q28 70 31 18" stroke="#7a6855" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <ellipse cx="24" cy="24" rx="5" ry="3.5" transform="rotate(-25 24 24)" fill="#a576d1"/>
+    <ellipse cx="36" cy="28" rx="5" ry="3.5" transform="rotate(25 36 28)" fill="#b98ce3"/>
+    <ellipse cx="23" cy="38" rx="5.5" ry="3.5" transform="rotate(-22 23 38)" fill="#9663c7"/>
+    <ellipse cx="37" cy="43" rx="5.5" ry="3.5" transform="rotate(22 37 43)" fill="#b98ce3"/>
+    <ellipse cx="24" cy="54" rx="5.2" ry="3.5" transform="rotate(-18 24 54)" fill="#a576d1"/>
+    <ellipse cx="36" cy="59" rx="5.2" ry="3.5" transform="rotate(18 36 59)" fill="#c9a1ee"/>
+    <ellipse cx="30" cy="14" rx="4.2" ry="5.5" fill="#b98ce3"/>
+  </svg>
+`;
+
+const FLOWER_SVG = `
+  <svg viewBox="0 0 64 64" class="mb-deco mb-deco--flower" aria-hidden="true">
+    <g transform="translate(32 32)">
+      <ellipse cx="0" cy="-14" rx="8" ry="12" fill="#f5a7bc"/>
+      <ellipse cx="13" cy="-4" rx="8" ry="12" transform="rotate(72 13 -4)" fill="#f8b7c9"/>
+      <ellipse cx="8" cy="12" rx="8" ry="12" transform="rotate(144 8 12)" fill="#f29db5"/>
+      <ellipse cx="-8" cy="12" rx="8" ry="12" transform="rotate(-144 -8 12)" fill="#f8b7c9"/>
+      <ellipse cx="-13" cy="-4" rx="8" ry="12" transform="rotate(-72 -13 -4)" fill="#f5a7bc"/>
+      <circle cx="0" cy="0" r="6.5" fill="#ffe194"/>
+    </g>
+  </svg>
+`;
+
+const RIBBON_BOW_SVG = `
+  <svg viewBox="0 0 90 110" class="mb-deco mb-deco--bow" aria-hidden="true">
+    <path d="M44 48 C18 22, 8 38, 16 54 C24 66, 38 56, 44 48Z" fill="#b777d6" stroke="#8f53af" stroke-width="1.5"/>
+    <path d="M46 48 C72 22, 82 38, 74 54 C66 66, 52 56, 46 48Z" fill="#c78de3" stroke="#8f53af" stroke-width="1.5"/>
+    <path d="M42 54 L22 98 L36 92 L45 60Z" fill="#a867c9"/>
+    <path d="M48 54 L68 98 L54 92 L45 60Z" fill="#b979d8"/>
+    <rect x="38" y="42" width="14" height="14" rx="6" fill="#d9aaf0" stroke="#8f53af" stroke-width="1.4"/>
+  </svg>
+`;
+
+export class MemoryBookController {
+  constructor({
+    overlayEl,
+    chapters = [],
+    config = {},
+    resolveImageUrl,
+    reducedMotion = false,
+    onClose,
+  }) {
+    this.overlayEl = overlayEl;
+    this.chapters = chapters;
+    this.config = config;
+    this.resolveImageUrl = resolveImageUrl;
+    this.reducedMotion = Boolean(reducedMotion);
+    this.onClose = typeof onClose === 'function' ? onClose : () => {};
+
+    this.pages = buildMemoryBookPages(chapters, config);
+    this.activeIndex = 0;
+    this.isOpen = false;
+    this.isAutoFlipping = false;
+    this.flipTimer = null;
+    this.imageUrls = new Map();
+    this.glitterBurst = null;
+
+    this.stageEl = null;
+    this.pageHostEl = null;
+    this.counterEl = null;
+    this.autoBtn = null;
+    this.musicLabelEl = null;
+    this.dotsEl = null;
+    this.prevBtn = null;
+    this.nextBtn = null;
+
+    this.renderShell();
+  }
+
+  getBookStageElement() {
+    return this.stageEl;
+  }
+
+  renderShell() {
+    if (!this.overlayEl) return;
+    this.overlayEl.innerHTML = '';
+
+    const topBar = createEl('div', 'mb-topbar');
+    const backBtn = createEl('button', 'mb-pill-btn', '← Back to ASCII');
+    backBtn.type = 'button';
+    backBtn.addEventListener('click', () => this.close());
+
+    const centerMeta = createEl('div', 'mb-meta');
+    this.counterEl = createEl('span', 'mb-counter', 'Cover');
+    this.musicLabelEl = createEl('span', 'mb-music-pill', '');
+    this.musicLabelEl.hidden = true;
+    centerMeta.append(this.counterEl, this.musicLabelEl);
+
+    this.autoBtn = createEl('button', 'mb-pill-btn', 'Pause Flip');
+    this.autoBtn.type = 'button';
+    this.autoBtn.addEventListener('click', () => {
+      if (this.isAutoFlipping) {
+        this.stopAutoFlip();
+      } else {
+        this.startAutoFlip();
+      }
+    });
+
+    topBar.append(backBtn, centerMeta, this.autoBtn);
+
+    this.stageEl = createEl('div', 'mb-stage');
+    this.pageHostEl = createEl('div', 'mb-page-host');
+    this.stageEl.appendChild(this.pageHostEl);
+
+    const nav = createEl('div', 'mb-nav');
+    this.prevBtn = createEl('button', 'mb-nav-btn', '← Prev');
+    this.prevBtn.type = 'button';
+    this.prevBtn.addEventListener('click', () => this.goToPage(this.activeIndex - 1, true));
+
+    this.dotsEl = createEl('div', 'mb-dots');
+    this.pages.forEach((p, idx) => {
+      const dot = createEl('button', 'mb-dot');
+      dot.type = 'button';
+      dot.setAttribute('aria-label', `Page ${idx + 1}`);
+      dot.addEventListener('click', () => this.goToPage(idx, true));
+      this.dotsEl.appendChild(dot);
+    });
+
+    this.nextBtn = createEl('button', 'mb-nav-btn', 'Next →');
+    this.nextBtn.type = 'button';
+    this.nextBtn.addEventListener('click', () => this.goToPage(this.activeIndex + 1, true));
+
+    nav.append(this.prevBtn, this.dotsEl, this.nextBtn);
+    const glitterCanvas = createEl('canvas', 'mb-glitter-canvas');
+    glitterCanvas.setAttribute('aria-hidden', 'true');
+    this.overlayEl.append(topBar, this.stageEl, nav, glitterCanvas);
+    this.glitterBurst = new BookGlitterBurst({
+      canvas: glitterCanvas,
+      reducedMotion: this.reducedMotion,
+    });
+
+    let startX = 0;
+    this.stageEl.addEventListener(
+      'touchstart',
+      (e) => {
+        if (e.touches.length === 1) startX = e.touches[0].clientX;
+      },
+      { passive: true }
+    );
+    this.stageEl.addEventListener(
+      'touchend',
+      (e) => {
+        if (!e.changedTouches.length) return;
+        const dx = e.changedTouches[0].clientX - startX;
+        if (Math.abs(dx) > 50) {
+          this.goToPage(this.activeIndex + (dx < 0 ? 1 : -1), true);
+        }
+      },
+      { passive: true }
+    );
+
+    this.renderPage(0, 'none');
+  }
+
+  async resolveSrcForChapter(chapter) {
+    if (!chapter) return '';
+    const key = chapter.uploadId ? `upload:${chapter.uploadId}` : chapter.src;
+    if (this.imageUrls.has(key)) return this.imageUrls.get(key);
+    if (!chapter.uploadId && chapter.src) {
+      this.imageUrls.set(key, chapter.src);
+      return chapter.src;
+    }
+    if (typeof this.resolveImageUrl === 'function') {
+      const url = await this.resolveImageUrl(chapter);
+      if (url) this.imageUrls.set(key, url);
+      return url || '';
+    }
+    return '';
+  }
+
+  buildSpiralEl(className = 'mb-spiral') {
+    const spiral = createEl('div', className);
+    spiral.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < 8; i++) {
+      spiral.appendChild(createEl('span', 'mb-ring'));
+    }
+    return spiral;
+  }
+
+  renderPhotoFrame(photoData, fallbackText = 'Memory') {
+    const frame = createEl('figure', 'mb-polaroid');
+    const tape = createEl('span', 'mb-washi-tape');
+    const inner = createEl('div', 'mb-polaroid-img-wrap');
+    const img = createEl('img', 'mb-polaroid-img');
+    img.alt = fallbackText;
+    const heart = createEl('span', 'mb-polaroid-heart', '♡');
+
+    frame.append(tape, inner, heart);
+    inner.appendChild(img);
+
+    if (photoData) {
+      this.resolveSrcForChapter(photoData).then((src) => {
+        if (src) img.src = src;
+      });
+    }
+    return frame;
+  }
+
+  renderPage(index, direction = 'next', prevIndex = index) {
+    if (!this.pageHostEl) return;
+    const page = this.pages[index];
+    if (!page) return;
+
+    const card = createEl('article', `mb-book-card mb-book-card--${page.type}`);
+
+    if (page.type === 'cover') {
+      card.append(
+        this.buildSpiralEl('mb-spiral mb-spiral--left'),
+        createEl('span', 'mb-corner mb-corner--tr'),
+        createEl('span', 'mb-corner mb-corner--br'),
+        createSvgMarkup(RIBBON_BOW_SVG),
+        createSvgMarkup(LAVENDER_SPRIG_SVG),
+        createSvgMarkup(BUTTERFLY_BADGE_SVG)
+      );
+      const paper = createEl('div', 'mb-torn-paper mb-torn-paper--cover');
+      paper.append(
+        createEl('span', 'mb-sparkle', '✦ ♡ ✦'),
+        createEl('h2', 'mb-cover-title', page.title),
+        createEl('span', 'mb-cover-line', '— ♡ —')
+      );
+      card.appendChild(paper);
+      const openBtn = createEl('button', 'mb-inline-btn', 'Open Book →');
+      openBtn.type = 'button';
+      openBtn.addEventListener('click', () => this.goToPage(1, true));
+      card.appendChild(openBtn);
+    } else if (page.type === 'intro') {
+      card.appendChild(this.buildSpiralEl('mb-spiral mb-spiral--center'));
+
+      const leftPage = createEl('div', 'mb-spread-half mb-spread-half--left');
+      leftPage.appendChild(createSvgMarkup(BUTTERFLY_BADGE_SVG));
+      const quotePaper = createEl('div', 'mb-torn-paper mb-torn-paper--quote');
+      quotePaper.append(
+        createEl('p', 'mb-quote-text', page.quote),
+        createEl('span', 'mb-heart-mark', '♡')
+      );
+      leftPage.append(quotePaper, createSvgMarkup(LAVENDER_SPRIG_SVG));
+
+      const rightPage = createEl('div', 'mb-spread-half mb-spread-half--right');
+      rightPage.append(
+        this.renderPhotoFrame(page.featurePhoto, 'Featured Memory'),
+        createSvgMarkup(FLOWER_SVG)
+      );
+
+      card.append(leftPage, rightPage);
+    } else if (page.type === 'memory') {
+      card.append(
+        createEl('div', 'mb-paper-grid'),
+        createEl('div', 'mb-torn-footer'),
+        createSvgMarkup(BUTTERFLY_BADGE_SVG),
+        createSvgMarkup(FLOWER_SVG)
+      );
+
+      const leftCol = createEl('div', 'mb-memory-copy');
+      const tag = createEl('span', 'mb-memory-tag', page.memoryTag);
+      const title = createEl('h3', 'mb-memory-title', page.title);
+      const caption = createEl('p', 'mb-memory-caption', page.caption);
+      const dateRow = createEl('p', 'mb-memory-date');
+      dateRow.textContent = page.dateLabel ? `Date: ${page.dateLabel}` : 'Date: ____________';
+      leftCol.append(tag, title, caption, dateRow);
+
+      const rightCol = createEl('div', 'mb-memory-media');
+      rightCol.appendChild(this.renderPhotoFrame(page, page.title));
+
+      card.append(leftCol, rightCol);
+    } else if (page.type === 'closing') {
+      card.append(
+        createSvgMarkup(LAVENDER_SPRIG_SVG),
+        createSvgMarkup(FLOWER_SVG),
+        createSvgMarkup(BUTTERFLY_BADGE_SVG)
+      );
+      const crest = createEl('div', 'mb-torn-paper mb-torn-paper--closing');
+      crest.append(
+        createEl('h2', 'mb-closing-title', page.title),
+        createEl('span', 'mb-heart-mark', '— ♡ —'),
+        createEl('p', 'mb-closing-sub', page.subtitle)
+      );
+      const footerActions = createEl('div', 'mb-closing-actions');
+      const replayBtn = createEl('button', 'mb-inline-btn', '↻ Read Again');
+      replayBtn.type = 'button';
+      replayBtn.addEventListener('click', () => this.goToPage(0, true));
+      const asciiBtn = createEl('button', 'mb-pill-btn', 'Back to ASCII');
+      asciiBtn.type = 'button';
+      asciiBtn.addEventListener('click', () => this.close());
+      footerActions.append(replayBtn, asciiBtn);
+      card.append(crest, footerActions);
+    }
+
+    this.pageHostEl
+      .querySelectorAll('.mb-book-card--leaving')
+      .forEach((stale) => stale.remove());
+
+    const prevCard = this.pageHostEl.querySelector('.mb-book-card:not(.mb-book-card--leaving)');
+    if (prevCard && !this.reducedMotion && direction !== 'none') {
+      prevCard.classList.remove(
+        'is-underneath',
+        'is-underneath-out',
+        'is-turning-in-prev',
+        'is-turning-out-next'
+      );
+      prevCard.classList.add('mb-book-card--leaving');
+      prevCard.setAttribute('aria-hidden', 'true');
+
+      if (direction === 'next') {
+        card.classList.add('is-underneath');
+        prevCard.classList.add('is-turning-out-next');
+      } else {
+        prevCard.classList.add('is-underneath-out');
+        card.classList.add('is-turning-in-prev');
+      }
+
+      if (this.glitterBurst && typeof prevCard.getBoundingClientRect === 'function') {
+        const mb = (this.config && this.config.memoryBook) || {};
+        this.glitterBurst.burstFromRect(prevCard.getBoundingClientRect(), {
+          direction,
+          page: this.pages[prevIndex] || page,
+          particleCount: mb.glitterParticles,
+        });
+      }
+
+      const cleanup = () => {
+        if (prevCard.parentNode) prevCard.remove();
+      };
+      prevCard.addEventListener('animationend', cleanup, { once: true });
+      window.setTimeout(cleanup, 950);
+      this.pageHostEl.appendChild(card);
+    } else {
+      this.pageHostEl.innerHTML = '';
+      this.pageHostEl.appendChild(card);
+    }
+
+    this.updateChrome(page, index);
+  }
+
+  updateChrome(page, index) {
+    if (page.type === 'cover') this.counterEl.textContent = 'Cover';
+    else if (page.type === 'intro') this.counterEl.textContent = 'Intro';
+    else if (page.type === 'closing') this.counterEl.textContent = 'Closing';
+    else this.counterEl.textContent = `${page.memoryTag} / ${String(this.chapters.length).padStart(2, '0')}`;
+
+    const dots = this.dotsEl ? this.dotsEl.querySelectorAll('.mb-dot') : [];
+    dots.forEach((dot, i) => dot.classList.toggle('is-active', i === index));
+    if (this.prevBtn) this.prevBtn.disabled = index === 0;
+    if (this.nextBtn) this.nextBtn.disabled = index === this.pages.length - 1;
+  }
+
+  setMusicLabel(text) {
+    if (!this.musicLabelEl) return;
+    if (text) {
+      this.musicLabelEl.textContent = `♪ ${text}`;
+      this.musicLabelEl.hidden = false;
+    } else {
+      this.musicLabelEl.hidden = true;
+    }
+  }
+
+  goToPage(nextIdx, userInitiated = false) {
+    const clamped = Math.max(0, Math.min(this.pages.length - 1, nextIdx));
+    if (clamped === this.activeIndex && this.pageHostEl.children.length) return;
+    const prevIndex = this.activeIndex;
+    const direction = clamped < prevIndex ? 'prev' : 'next';
+    this.activeIndex = clamped;
+    this.renderPage(clamped, direction, prevIndex);
+
+    if (userInitiated && this.isAutoFlipping) {
+      this.startAutoFlip();
+    }
+  }
+
+  startAutoFlip() {
+    this.stopAutoFlip();
+    if (this.reducedMotion) {
+      this.autoBtn.textContent = 'Auto Flip';
+      return;
+    }
+    const mb = (this.config && this.config.memoryBook) || {};
+    const ms = Math.min(30000, Math.max(1500, Number(mb.pageDurationMs) || 4500));
+    this.isAutoFlipping = true;
+    this.autoBtn.textContent = 'Pause Flip';
+    this.autoBtn.setAttribute('aria-pressed', 'true');
+    this.flipTimer = window.setInterval(() => {
+      if (this.activeIndex < this.pages.length - 1) {
+        this.goToPage(this.activeIndex + 1, false);
+      } else {
+        this.stopAutoFlip();
+      }
+    }, ms);
+  }
+
+  stopAutoFlip() {
+    this.isAutoFlipping = false;
+    if (this.autoBtn) {
+      this.autoBtn.textContent = 'Auto Flip';
+      this.autoBtn.setAttribute('aria-pressed', 'false');
+    }
+    if (this.flipTimer !== null) {
+      window.clearInterval(this.flipTimer);
+      this.flipTimer = null;
+    }
+  }
+
+  open() {
+    if (!this.overlayEl || this.isOpen) return;
+    this.isOpen = true;
+    this.activeIndex = 0;
+    this.renderPage(0, 'none');
+    this.overlayEl.hidden = false;
+    requestAnimationFrame(() => {
+      this.overlayEl.classList.add('is-open');
+    });
+
+    const mb = (this.config && this.config.memoryBook) || {};
+    if (mb.autoPlayPages !== false && !this.reducedMotion) {
+      this.startAutoFlip();
+    }
+  }
+
+  close() {
+    if (!this.overlayEl || !this.isOpen) return;
+    this.isOpen = false;
+    this.stopAutoFlip();
+    if (this.glitterBurst) {
+      this.glitterBurst.clear();
+    }
+    this.overlayEl.classList.remove('is-open');
+    this.overlayEl.hidden = true;
+    this.onClose();
+  }
+}

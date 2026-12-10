@@ -237,6 +237,19 @@ window.BIRTHDAY_CONFIG = {
     pinchRadius: 0.28,
   },
 
+  memoryBook: {
+    enabled: true, // Opens "A Little Book of Memories" automatically after slideshow plays through all photos
+    coverTitle: 'A Little Book of Memories',
+    introQuote:
+      'A collection of beautiful moments, little smiles, and memories worth cherishing forever.',
+    closingTitle: 'More Beautiful Moments Ahead',
+    closingSubtitle: 'Wishing you countless reasons to smile.',
+    pageDurationMs: 4500,
+    autoPlayPages: true,
+    glitterParticles: 1800, // Configurable glitter particle count per page flip (0–5000)
+    bestSongTrackIndex: 0, // Favorite song from selected category played in full when the Memory Book opens
+  },
+
   animation: {
     revealDurationMs: 1600,
     messageDelayMs: 850,

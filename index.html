@@ -11,6 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/src/viewer/viewer.css" />
+    <link rel="stylesheet" href="/src/viewer/memory-book.css" />
     <script defer src="/photos-manifest.js"></script>
     <script defer src="/config.js"></script>
     <script defer src="/src/viewer/ascii-renderer.js"></script>
@@ -153,6 +154,16 @@
             </button>
           </div>
 
+          <button
+            id="btn-open-book"
+            class="nav-btn book-open-btn"
+            type="button"
+            title="Open A Little Book of Memories"
+            hidden
+          >
+            &#128214; Open Book of Memories
+          </button>
+
           <div id="try-cta-bar" class="try-cta-bar" hidden>
             <button id="btn-open-try" class="try-cta-btn" type="button">
               &#10024; Customize &amp; Try Free
@@ -173,6 +184,15 @@
         <p id="status-note" class="status-note" hidden></p>
       </section>
     </main>
+
+    <section
+      id="memory-book-overlay"
+      class="memory-book-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="A Little Book of Memories"
+      hidden
+    ></section>
 
     <aside id="try-drawer" class="try-drawer" aria-label="Try Free Client Config" hidden>
       <div class="try-drawer-head">
@@ -269,10 +289,23 @@
               <option value="portrait">Around Portrait</option>
             </select>
           </label>
+          <label class="try-field">
+            <span>Best Song (Book)</span>
+            <select id="try-best-song"></select>
+          </label>
+          <label class="try-field">
+            <span>Book Title</span>
+            <input id="try-book-title" type="text" placeholder="A Little Book of Memories" />
+          </label>
+          <label class="try-field">
+            <span>Flip Glitter</span>
+            <input id="try-book-glitter" type="number" min="0" max="5000" step="100" />
+          </label>
         </div>
 
         <div class="try-checks">
           <label><input id="try-opt-autoplay" type="checkbox" /> Slideshow</label>
+          <label><input id="try-opt-book" type="checkbox" /> Memory Book</label>
           <label><input id="try-opt-music" type="checkbox" /> Music</label>
           <label><input id="try-opt-balloons" type="checkbox" /> Balloons</label>
           <label><input id="try-opt-confetti" type="checkbox" /> Confetti</label>

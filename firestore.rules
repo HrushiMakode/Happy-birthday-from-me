@@ -39,6 +39,7 @@ rules_version = '2';
 //   - celebration: map (optional, <= 10 keys)
 //   - pandas: map (optional, <= 10 keys)
 //   - cloth: map (optional, <= 10 keys)
+//   - memoryBook: map (optional, <= 15 keys)
 //   - updatedAt: timestamp (required)
 //   - updatedByUid: string (required, must equal request.auth.uid)
 //
@@ -165,6 +166,7 @@ service cloud.firestore {
           'celebration',
           'pandas',
           'cloth',
+          'memoryBook',
           'updatedAt',
           'updatedByUid'
         ]) &&
@@ -184,7 +186,8 @@ service cloud.firestore {
         isValidOptionalBoundedMap(data, 'music', 10) &&
         isValidOptionalBoundedMap(data, 'celebration', 10) &&
         isValidOptionalBoundedMap(data, 'pandas', 10) &&
-        isValidOptionalBoundedMap(data, 'cloth', 10);
+        isValidOptionalBoundedMap(data, 'cloth', 10) &&
+        isValidOptionalBoundedMap(data, 'memoryBook', 15);
     }
 
     // Validate the /configs/{configId}/uploads/{uploadId} document payload
