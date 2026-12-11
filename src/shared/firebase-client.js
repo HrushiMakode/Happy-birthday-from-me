@@ -19,21 +19,21 @@ import {
 import { isValidConfigId, serializeConfigForFirestore } from './config-utils.js';
 
 export const FIREBASE_WEB_CONFIG = {
-  projectId: 'birthday-surprise-itsme',
-  appId: '1:240966542591:web:61da90221d0176e7fe18ca',
-  storageBucket: 'birthday-surprise-itsme.firebasestorage.app',
-  apiKey: 'AIzaSyCVLMdYtMaLvfvd-righDlQ_Qzj5q3Sdio',
-  authDomain: 'birthday-surprise-itsme.firebaseapp.com',
-  messagingSenderId: '240966542591',
-  measurementId: 'G-NV9D4G8WYW',
+  projectId: 'happy-birthday-from-hm',
+  appId: '1:554360401184:web:a215f32954773f869abb45',
+  storageBucket: 'happy-birthday-from-hm.firebasestorage.app',
+  apiKey: 'AIzaSyChYpLmIUyUEX0NPKbDx_IWvCG7IBAtgJA',
+  authDomain: 'happy-birthday-from-hm.firebaseapp.com',
+  messagingSenderId: '554360401184',
+  measurementId: 'G-XJW56JYYRG',
 };
 
-export const FIRESTORE_DATABASE_ID = 'birthday-db';
+export const FIRESTORE_DATABASE_ID = '(default)';
 export const CONFIGS_COLLECTION = 'configs';
 export const UPLOADS_SUBCOLLECTION = 'uploads';
 
 const app = initializeApp(FIREBASE_WEB_CONFIG);
-const db = getFirestore(app, FIRESTORE_DATABASE_ID);
+const db = getFirestore(app);
 const auth = getAuth(app);
 const googleProvider = new GoogleAuthProvider();
 

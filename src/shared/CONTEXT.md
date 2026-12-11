@@ -12,7 +12,7 @@ Consumed by both `src/viewer/app.js` and `configs/configs-app.js`. Keep this fol
   - **Root showcase, sharing & music/book helpers**: `buildRootShowcaseConfig`, `encodeShareConfig`, `decodeShareConfig`, `mergeClientDraftConfig` (`#c=` URLs), `getMusicCategories`, `resolveMusicTracks`, `DEFAULT_MEMORY_BOOK`, `MEMORY_BOOK_TITLES`, `buildMemoryBookPages`.
   - **Formatting & color helpers**: `DEFAULT_PALETTES`, `rgbToHex`, `hexToRgb`, `normalizeStopsToRgb`, `normalizeStopsToHex`, `formatTrackTitle`, `normalizePhotoSrc`.
 - `firebase-client.js`
-  - Initializes Firebase Web SDK `11.1.0` (`FIREBASE_WEB_CONFIG`) connected to named Enterprise Firestore database `FIRESTORE_DATABASE_ID = 'birthday-db'`.
+  - Initializes Firebase Web SDK `11.1.0` (`FIREBASE_WEB_CONFIG`) connected to the standard `(default)` Firestore database (`FIRESTORE_DATABASE_ID = '(default)'`).
   - Auth helpers: `observeAuth`, `signInWithGoogle`, `signOutUser`, `getCurrentUser`.
   - Firestore helpers (`configs` collection + `uploads` subcollection): `fetchConfigDoc`, `listAllConfigDocs`, `saveConfigDoc`, `saveUploadedPhoto`, `fetchUploadedPhoto`, `deleteConfigWithUploads`, `renameConfigDoc`.
 

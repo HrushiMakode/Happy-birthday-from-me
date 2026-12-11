@@ -11,7 +11,7 @@ rules_version = '2';
 //   - Collection listing is restricted to verified allowlisted editors
 //     (powers the protected /configs dashboard)
 //   - Only verified Google-signed-in editors on the allowlist
-//     (makoderakhi@gmail.com, makodehrushikesh@gmail.com) can create or update
+//     (narutoitachi329@gmail.com, makodehrushikesh@gmail.com) can create or update
 //     a config (last-write-wins attribution via updatedByUid), subject to
 //     strict schema validation
 //   - Only verified allowlisted editors can delete configs (for deletion and
@@ -51,7 +51,7 @@ rules_version = '2';
 //   - Subcollection listing is restricted to verified allowlisted editors
 //     (allows migrating and cleaning up uploads during config rename/delete)
 //   - Only verified Google-signed-in editors on the allowlist
-//     (makoderakhi@gmail.com, makodehrushikesh@gmail.com) can create or update
+//     (narutoitachi329@gmail.com, makodehrushikesh@gmail.com) can create or update
 //     an upload doc with valid parent configId, uploadId, image dataUrl bounds,
 //     and updatedByUid
 //   - Either verified allowlisted editor can delete uploads when deleting or
@@ -83,7 +83,7 @@ service cloud.firestore {
       return isAuthenticated() &&
         request.auth.token.email_verified == true &&
         request.auth.token.email in [
-          'makoderakhi@gmail.com',
+          'narutoitachi329@gmail.com',
           'makodehrushikesh@gmail.com'
         ];
     }

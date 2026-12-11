@@ -2,7 +2,7 @@
 
 Minimalist, interactive birthday surprise website that turns personal photos and messages into living, gradient-tinted **ASCII art** — complete with timed photo reveal, **WebGL cloth pinch physics**, roaming **sprite-sheet animations** (dancing pandas & purple butterflies), falling hearts, poppable balloons, corner party poppers, confetti, and 10-second music clips.
 
-**Live Demo:** https://birthday-surprise-itsme.web.app
+**Live Demo:** https://happy-birthday-from-hm.web.app
 
 ---
 
@@ -26,7 +26,7 @@ Minimalist, interactive birthday surprise website that turns personal photos and
 ## Tech Stack
 
 - **Frontend**: Zero-build Vanilla HTML, CSS, native ES Modules, HTML5 Canvas 2D, WebGL
-- **Backend / Hosting**: Firebase Hosting, Firebase Authentication (Google Sign-In), Cloud Firestore (Enterprise `birthday-db` in `asia-south1`)
+- **Backend / Hosting**: Firebase Hosting, Firebase Authentication (Google Sign-In), Cloud Firestore (`(default)` database)
 - **Tooling & CI/CD**: Node.js scripts + GitHub Actions (PR preview channels & automatic `main` deployment)
 
 ## Project Structure

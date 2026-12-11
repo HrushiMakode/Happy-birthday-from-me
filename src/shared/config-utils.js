@@ -1,5 +1,5 @@
 export const AUTHORIZED_EDITOR_EMAILS = [
-  'makoderakhi@gmail.com',
+  'narutoitachi329@gmail.com',
   'makodehrushikesh@gmail.com',
 ];
 

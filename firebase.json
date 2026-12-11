@@ -1,19 +1,16 @@
 {
   "firestore": {
     "rules": "firestore.rules",
-    "indexes": "firestore.indexes.json",
-    "edition": "enterprise",
-    "database": "birthday-db",
-    "location": "asia-south1"
+    "indexes": "firestore.indexes.json"
   },
   "auth": {
     "providers": {
       "googleSignIn": {
         "oAuthBrandDisplayName": "Birthday Surprise",
-        "supportEmail": "makoderakhi@gmail.com",
+        "supportEmail": "makodehrushikesh@gmail.com",
         "authorizedRedirectUris": [
-          "https://birthday-surprise-itsme.firebaseapp.com/__/auth/handler",
-          "https://birthday-surprise-itsme.web.app/__/auth/handler",
+          "https://happy-birthday-from-hm.firebaseapp.com/__/auth/handler",
+          "https://happy-birthday-from-hm.web.app/__/auth/handler",
           "http://localhost:8000"
         ]
       }

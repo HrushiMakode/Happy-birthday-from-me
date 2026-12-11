@@ -33,6 +33,6 @@ jobs:
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: '${{ secrets.GITHUB_TOKEN }}'
-          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_BIRTHDAY_SURPRISE_ITSME }}'
-          projectId: birthday-surprise-itsme
+          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_HAPPY_BIRTHDAY_FROM_HM }}'
+          projectId: happy-birthday-from-hm
           expires: 7d

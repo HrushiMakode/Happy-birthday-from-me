@@ -5,8 +5,8 @@ A zero-build static web application for personalized birthday surprise pages ren
 ## Stack & Firebase Environment
 
 - **Frontend**: Vanilla HTML, CSS, and native ES modules (no bundler, no `package.json`, no build step). Firebase Web SDK `11.1.0` loaded from `https://www.gstatic.com/firebasejs/11.1.0/`.
-- **Firebase Project**: `birthday-surprise-itsme` (`https://birthday-surprise-itsme.web.app`)
-- **Database**: Enterprise Cloud Firestore named database `birthday-db` in `asia-south1` (configured in `firebase.json` and `src/shared/firebase-client.js`).
+- **Firebase Project**: `happy-birthday-from-hm` (`https://happy-birthday-from-hm.web.app`)
+- **Database**: Standard Cloud Firestore `(default)` database (configured in `firebase.json` and `src/shared/firebase-client.js`).
 - **Hosting**: Firebase Hosting with `"public": "."` in `firebase.json`. All `**/*.md`, `scripts/**`, and Firebase config files are excluded from Hosting.
 - **Tooling**: Node.js (`v24` used locally) for `scripts/dev-server.mjs` and `scripts/sync-photos.mjs`; Firebase CLI via `npx -y firebase-tools@latest`.
 
@@ -41,7 +41,7 @@ Read the local `CONTEXT.md` inside any subdirectory before modifying files there
 - **Collections**:
   - `configs/{configId}` — Serialized wish config (`person`, `photos`, `ascii`, `morph`, `slideshow`, `photoReveal`, `music`, `celebration`, `pandas`, `cloth`, `memoryBook`, `updatedByUid`, `updatedAt`).
   - `configs/{configId}/uploads/{uploadId}` — Compressed base64 JPEG `dataUrl` image documents uploaded from `/configs/{id}` (`mimeType`, `dataUrl`, `size`, `updatedByUid`, `updatedAt`).
-- **Authorized Editors**: `makoderakhi@gmail.com` and `makodehrushikesh@gmail.com` (`AUTHORIZED_EDITOR_EMAILS` in `src/shared/config-utils.js` AND `isAuthorizedEditor()` in `firestore.rules` — **both must stay in sync**).
+- **Authorized Editors**: `narutoitachi329@gmail.com` and `makodehrushikesh@gmail.com` (`AUTHORIZED_EDITOR_EMAILS` in `src/shared/config-utils.js` AND `isAuthorizedEditor()` in `firestore.rules` — **both must stay in sync**).
 - **Security Rules Workflow**: Always delegate edits to `firestore.rules` to the `firestore-rules-author` subagent rather than editing rules directly. Never import `firebase-firestore-pipelines.js` on Firebase `11.1.0` CDN (returns HTTP 404); use `firebase-firestore.js` `getDocs()`.
 - **Photo Resolution Invariant**: `resolveChaptersForConfig()` only auto-populates from `user-data/photos/{username}/` when `configured.length === 0 && cfg.autoPopulateFolder !== false`, so Firestore-uploaded photos never get mixed with default folder photos unless explicitly present in `photos`.
 - **Reserved IDs**: Any new top-level file/folder under root (such as `assets`) must be added to `RESERVED_IDS` in `src/shared/config-utils.js` so `/{id}` cannot collide with static assets.
@@ -59,5 +59,5 @@ node scripts/dev-server.mjs
 node scripts/ci-check.mjs
 
 # 4. Deploy Firestore rules/indexes and Hosting (manual CLI or automated via .github/workflows/)
-npx -y firebase-tools@latest deploy --only firestore,hosting --project birthday-surprise-itsme --non-interactive
+npx -y firebase-tools@latest deploy --only firestore,hosting --project happy-birthday-from-hm --non-interactive
 ```

@@ -1,6 +1,6 @@
 # `.github/` — CI/CD Workflows
 
-Automates verification and Firebase deployments via GitHub Actions for `birthday-surprise-itsme`.
+Automates verification and Firebase deployments via GitHub Actions for `happy-birthday-from-hm`.
 
 ## Workflows
 
@@ -9,4 +9,4 @@ Automates verification and Firebase deployments via GitHub Actions for `birthday
 
 ## Required GitHub Repository Secret
 
-- `FIREBASE_SERVICE_ACCOUNT_BIRTHDAY_SURPRISE_ITSME`: JSON key for a Google Cloud / Firebase service account on `birthday-surprise-itsme` with permissions to deploy Firebase Hosting, Firestore Rules, and Firestore Indexes (e.g. `Firebase Hosting Admin` + `Cloud Datastore Index Admin` + `Firebase Rules Admin`).
+- `FIREBASE_SERVICE_ACCOUNT_HAPPY_BIRTHDAY_FROM_HM`: JSON key for a Google Cloud / Firebase service account on `happy-birthday-from-hm` with permissions to deploy Firebase Hosting, Firestore Rules, and Firestore Indexes (e.g. `Firebase Hosting Admin` + `Cloud Datastore Index Admin` + `Firebase Rules Admin`).
