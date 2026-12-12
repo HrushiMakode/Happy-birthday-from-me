@@ -23,6 +23,16 @@
     return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
   }
 
+  function resolveCharset(cfg) {
+    return cfg && typeof cfg.charset === 'string' && cfg.charset.length >= 2 ? cfg.charset : ' .';
+  }
+
+  function resolveDurationMs(raw, fallback) {
+    if (raw === undefined || raw === null || raw === '') return fallback;
+    const num = Number(raw);
+    return Number.isFinite(num) ? num : fallback;
+  }
+
   function sampleGradientStops(stops, t) {
     if (!stops || stops.length === 0) return [255, 255, 255];
     if (stops.length === 1) return stops[0];
@@ -86,14 +96,20 @@
       const parentWidth = hostEl.parentElement ? hostEl.parentElement.clientWidth : 0;
       const isDesktop = window.innerWidth > 860;
 
-      const availableW =
-        parentWidth > 0
-          ? Math.min(parentWidth, isDesktop ? 700 : window.innerWidth - 36)
-          : Math.min(window.innerWidth * (isDesktop ? 0.54 : 0.9), 700);
+      const stageEl = hostEl.closest ? hostEl.closest('.stage') : null;
+      const desktopBudget = stageEl
+        ? Math.max(280, stageEl.clientWidth - 540)
+        : window.innerWidth * 0.48;
+
+      const availableW = isDesktop
+        ? Math.min(desktopBudget, 600)
+        : parentWidth > 0
+          ? Math.min(parentWidth, window.innerWidth - 32)
+          : Math.min(window.innerWidth * 0.92, 600);
 
       const maxH = isDesktop
-        ? Math.max(360, Math.min(window.innerHeight * 0.84, 700))
-        : Math.max(240, Math.min(window.innerHeight * 0.5, 420));
+        ? Math.max(300, Math.min(window.innerHeight * 0.72, 580))
+        : Math.max(240, Math.min(window.innerHeight * 0.44, 380));
 
       const stagePx = Math.round(Math.min(availableW, maxH));
 
@@ -132,8 +148,8 @@
         return this.cellCache.get(cacheKey);
       }
 
-      const cfg = this.options.ascii;
-      const charset = cfg.charset;
+      const cfg = this.options.ascii || {};
+      const charset = resolveCharset(cfg);
       const imgW = image.naturalWidth || image.width;
       const imgH = image.naturalHeight || image.height;
 
@@ -304,14 +320,17 @@
         return this.cells;
       }
 
-      const morphDur = this.options.morph.durationMs;
-      const morphProgress = clamp((now - this.morphStart) / morphDur, 0, 1);
-      const swirlPx = this.options.morph.swirlPx || 28;
+      const rawMorphDur = this.options.morph && this.options.morph.durationMs;
+      const morphDur = resolveDurationMs(rawMorphDur, 900);
+      const morphProgress =
+        morphDur <= 0 ? 1 : clamp((now - this.morphStart) / morphDur, 0, 1);
+      const swirlPx = (this.options.morph && this.options.morph.swirlPx) ?? 28;
       const snapshot = [];
 
       for (let i = 0; i < this.morphParticles.length; i++) {
         const p = this.morphParticles[i];
-        const t = clamp((morphProgress - p.delay) / (1 - p.delay), 0, 1);
+        const denom = Math.max(0.01, 1 - p.delay);
+        const t = clamp((morphProgress - p.delay) / denom, 0, 1);
         const eased = easeInOutCubic(t);
         const arc = Math.sin(t * Math.PI) * swirlPx * p.swirlSign;
         snapshot.push({
@@ -342,7 +361,11 @@
       this.activePhotoBox = built.photoBox;
       this.revealComplete = true;
 
-      if (this.reducedMotion || !this.cells.length) {
+      const morphDur = resolveDurationMs(
+        this.options.morph && this.options.morph.durationMs,
+        900
+      );
+      if (this.reducedMotion || !this.cells.length || !nextCells.length || morphDur <= 0) {
         this.cells = nextCells;
         this.targetCells = nextCells;
         this.isMorphing = false;
@@ -419,8 +442,8 @@
 
     drawFrame(revealProgress, morphProgress) {
       const ctx = this.ctx;
-      const cfg = this.options.ascii;
-      const charset = cfg.charset;
+      const cfg = this.options.ascii || {};
+      const charset = resolveCharset(cfg);
       const maxCharIdx = charset.length - 1;
 
       ctx.clearRect(0, 0, this.cssWidth, this.cssHeight);
@@ -442,10 +465,11 @@
       ctx.textBaseline = 'middle';
 
       if (this.isMorphing && this.morphParticles.length) {
-        const swirlPx = (this.options.morph && this.options.morph.swirlPx) || 32;
+        const swirlPx = (this.options.morph && this.options.morph.swirlPx) ?? 32;
         for (let i = 0; i < this.morphParticles.length; i++) {
           const p = this.morphParticles[i];
-          const t = clamp((morphProgress - p.delay) / (1 - p.delay), 0, 1);
+          const denom = Math.max(0.01, 1 - p.delay);
+          const t = clamp((morphProgress - p.delay) / denom, 0, 1);
           const eased = easeInOutCubic(t);
           const arc = Math.sin(t * Math.PI) * swirlPx * p.swirlSign;
 
@@ -457,7 +481,7 @@
           const b = Math.round(lerp(p.fromB, p.toB, eased));
 
           ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${asciiOpacity.toFixed(3)})`;
-          ctx.fillText(charset[charIdx], px, py);
+          ctx.fillText(charset[charIdx] || '.', px, py);
         }
         if (this.onFrame) this.onFrame(this.canvas);
         return;
@@ -474,13 +498,16 @@
         if (localProgress <= 0) continue;
 
         const eased = easeOutCubic(localProgress);
-        const charIdx =
+        const charIdx = clamp(
           eased > 0.85
             ? cell.charIndex
-            : Math.max(1, Math.round(lerp(1, cell.charIndex, eased)));
+            : Math.max(1, Math.round(lerp(1, cell.charIndex, eased))),
+          1,
+          maxCharIdx
+        );
 
         ctx.fillStyle = `rgba(${cell.r}, ${cell.g}, ${cell.b}, ${(eased * asciiOpacity).toFixed(3)})`;
-        ctx.fillText(charset[charIdx], cell.px, cell.py);
+        ctx.fillText(charset[charIdx] || '.', cell.px, cell.py);
       }
 
       if (this.onFrame) this.onFrame(this.canvas);
@@ -508,8 +535,11 @@
 
         let revealProgress = 1;
         if (!this.revealComplete && !this.reducedMotion && this.revealStart !== null) {
-          const duration = this.options.animation.revealDurationMs;
-          revealProgress = clamp((now - this.revealStart) / duration, 0, 1);
+          const duration = resolveDurationMs(
+            this.options.animation && this.options.animation.revealDurationMs,
+            1200
+          );
+          revealProgress = duration <= 0 ? 1 : clamp((now - this.revealStart) / duration, 0, 1);
           if (revealProgress >= 1) {
             this.revealComplete = true;
             this.schedulePhotoReveal();
@@ -518,8 +548,12 @@
 
         let morphProgress = 1;
         if (this.isMorphing && this.morphStart !== null) {
-          const morphDuration = this.options.morph.durationMs;
-          morphProgress = clamp((now - this.morphStart) / morphDuration, 0, 1);
+          const morphDuration = resolveDurationMs(
+            this.options.morph && this.options.morph.durationMs,
+            900
+          );
+          morphProgress =
+            morphDuration <= 0 ? 1 : clamp((now - this.morphStart) / morphDuration, 0, 1);
           if (morphProgress >= 1) {
             this.isMorphing = false;
             this.cells = this.targetCells;
@@ -546,6 +580,7 @@
       this.cellCache.clear();
       this.computeStageDimensions();
       if (this.activeImage) {
+        const wasMorphing = this.isMorphing;
         this.isMorphing = false;
         this.morphParticles = [];
         const built = this.buildCellsForImage(this.activeKey, this.activeImage, this.activeStops);
@@ -553,6 +588,9 @@
         this.activePhotoBox = built.photoBox;
         this.targetCells = this.cells;
         this.drawFrame(this.revealComplete ? 1 : 0, 1);
+        if (wasMorphing) {
+          this.schedulePhotoReveal();
+        }
       }
     }
   }

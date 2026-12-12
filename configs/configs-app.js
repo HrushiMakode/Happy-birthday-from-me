@@ -2,6 +2,7 @@ import {
   AUTHORIZED_EDITOR_EMAILS,
   DEFAULT_PALETTES,
   buildDefaultConfigForId,
+  extractEditableConfig,
   formatTrackTitle,
   generateShortId,
   getDefaultConfigId,
@@ -22,9 +23,11 @@ import {
   parseRoute,
   resolveChaptersForConfig,
   resolveMusicTracks,
+  validateEditableConfigJson,
 } from '../src/shared/config-utils.js';
 import {
   deleteConfigWithUploads,
+  deleteUploadedPhoto,
   fetchConfigDoc,
   fetchUploadedPhoto,
   getCurrentUser,
@@ -71,8 +74,24 @@ const configsGridEl = document.getElementById('configs-grid');
 
 // Edit mode elements
 const configsEditView = document.getElementById('configs-edit-view');
+const btnModeForm = document.getElementById('btn-mode-form');
+const btnModeJson = document.getElementById('btn-mode-json');
+const configsFormPanel = document.getElementById('configs-form-panel');
+const configsJsonPanel = document.getElementById('configs-json-panel');
+const configJsonEditor = document.getElementById('config-json-editor');
+const jsonStatusPill = document.getElementById('json-status-pill');
+const jsonMetrics = document.getElementById('json-metrics');
+const jsonErrorBox = document.getElementById('json-error-box');
+const jsonPendingNote = document.getElementById('json-pending-note');
+const btnJsonCopy = document.getElementById('btn-json-copy');
+const btnJsonFormat = document.getElementById('btn-json-format');
+const btnJsonImport = document.getElementById('btn-json-import');
+const btnJsonDownload = document.getElementById('btn-json-download');
+const jsonFileInput = document.getElementById('json-file-input');
+
 const renameForm = document.getElementById('rename-form');
 const renameIdInput = document.getElementById('rename-id-input');
+const btnRenameId = document.getElementById('btn-rename-id');
 const wishUrlPreview = document.getElementById('wish-url-preview');
 
 const usernameSelect = document.getElementById('person-username');
@@ -147,12 +166,41 @@ let existsInFirestore = false;
 let stateConfig = null;
 let activePhotos = [];
 let swapTargetIndex = null;
+let activeEditorMode = 'form';
+let jsonValidationTimer = null;
+let knownServerUploadIds = new Set();
+let isDirty = false;
+let toastTimer = null;
 const uploadPreviewCache = new Map();
 
+function markDirty(dirty = true) {
+  isDirty = Boolean(dirty);
+}
+
 function showToast(message, isError = false) {
+  if (toastTimer !== null) {
+    window.clearTimeout(toastTimer);
+    toastTimer = null;
+  }
   toastEl.textContent = message;
+  toastEl.title = 'Click to dismiss';
   toastEl.classList.toggle('is-error', isError);
   toastEl.hidden = false;
+  if (!isError) {
+    toastTimer = window.setTimeout(() => {
+      toastEl.hidden = true;
+      toastTimer = null;
+    }, 5000);
+  }
+}
+
+function readNumberInput(inputEl, fallback, min = -Infinity, max = Infinity) {
+  if (!inputEl) return fallback;
+  const raw = String(inputEl.value ?? '').trim();
+  if (!raw) return fallback;
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(max, Math.max(min, num));
 }
 
 function formatUpdatedAt(ts) {
@@ -297,7 +345,7 @@ async function loadConfigsDashboard() {
           await navigator.clipboard.writeText(shareUrl);
           showToast(`Copied ${shareUrl}`);
         } catch {
-          showToast(shareUrl);
+          showToast(`Clipboard blocked — copy manually: ${shareUrl}`, true);
         }
       });
 
@@ -326,6 +374,18 @@ async function loadConfigsDashboard() {
     });
   } catch (err) {
     configsGridEl.innerHTML = '';
+    const errWrap = document.createElement('div');
+    errWrap.className = 'inline-row';
+    const errMsg = document.createElement('p');
+    errMsg.className = 'card-sub';
+    errMsg.textContent = err.message || 'Failed to load configs from Firestore.';
+    const retryBtn = document.createElement('button');
+    retryBtn.type = 'button';
+    retryBtn.className = 'btn btn--ghost btn--sm';
+    retryBtn.textContent = 'Retry';
+    retryBtn.addEventListener('click', () => loadConfigsDashboard());
+    errWrap.append(errMsg, retryBtn);
+    configsGridEl.appendChild(errWrap);
     showToast(err.message || 'Failed to load configs from Firestore.', true);
   }
 }
@@ -454,6 +514,8 @@ function syncPhotosFromState(useExistingConfigOrder) {
       fileName: ch.fileName || getBasename(ch.src),
       src: normalizePhotoSrc(ch.src),
       label: ch.label || '',
+      ...(ch.title ? { title: ch.title } : {}),
+      ...(ch.date ? { date: ch.date } : {}),
       caption: ch.caption || '',
       gradientStops: normalizeStopsToHex(ch.gradientStops),
     }));
@@ -474,6 +536,8 @@ function syncPhotosFromState(useExistingConfigOrder) {
     fileName: ch.fileName || getBasename(ch.src),
     src: ch.uploadId ? '' : normalizePhotoSrc(ch.src),
     label: ch.label || '',
+    ...(ch.title ? { title: ch.title } : {}),
+    ...(ch.date ? { date: ch.date } : {}),
     caption: ch.caption || '',
     gradientStops: normalizeStopsToHex(ch.gradientStops),
   }));
@@ -509,14 +573,23 @@ function renderPhotosList() {
       if (uploadPreviewCache.has(photo.uploadId)) {
         thumb.src = uploadPreviewCache.get(photo.uploadId);
       } else {
-        fetchUploadedPhoto(currentEditId, photo.uploadId)
+        const targetUploadId = photo.uploadId;
+        fetchUploadedPhoto(currentEditId, targetUploadId)
           .then((dataUrl) => {
             if (dataUrl) {
-              uploadPreviewCache.set(photo.uploadId, dataUrl);
-              thumb.src = dataUrl;
+              uploadPreviewCache.set(targetUploadId, dataUrl);
+              if (thumb.isConnected) {
+                thumb.src = dataUrl;
+              }
+            } else if (thumb.isConnected) {
+              thumb.alt = 'Uploaded photo not found in Firestore';
             }
           })
-          .catch(() => {});
+          .catch(() => {
+            if (thumb.isConnected) {
+              thumb.alt = 'Failed to load uploaded photo';
+            }
+          });
       }
     } else {
       thumb.src = photo.src;
@@ -580,6 +653,7 @@ function renderPhotosList() {
       picker.className = 'color-input';
       picker.value = hex;
       picker.title = `Gradient stop ${stopIdx + 1}`;
+      picker.setAttribute('aria-label', `Photo ${idx + 1} gradient stop ${stopIdx + 1}`);
       picker.addEventListener('input', () => {
         photo.gradientStops[stopIdx] = picker.value;
       });
@@ -598,10 +672,12 @@ function renderPhotosList() {
     upBtn.textContent = '↑';
     upBtn.disabled = idx === 0;
     upBtn.title = 'Move up';
+    upBtn.setAttribute('aria-label', `Move photo ${idx + 1} up`);
     upBtn.addEventListener('click', () => {
       if (idx === 0) return;
       const [item] = activePhotos.splice(idx, 1);
       activePhotos.splice(idx - 1, 0, item);
+      markDirty(true);
       renderPhotosList();
     });
 
@@ -611,10 +687,12 @@ function renderPhotosList() {
     downBtn.textContent = '↓';
     downBtn.disabled = idx === activePhotos.length - 1;
     downBtn.title = 'Move down';
+    downBtn.setAttribute('aria-label', `Move photo ${idx + 1} down`);
     downBtn.addEventListener('click', () => {
       if (idx >= activePhotos.length - 1) return;
       const [item] = activePhotos.splice(idx, 1);
       activePhotos.splice(idx + 1, 0, item);
+      markDirty(true);
       renderPhotosList();
     });
 
@@ -623,6 +701,8 @@ function renderPhotosList() {
     swapBtn.className = 'btn btn--ghost btn--sm';
     swapBtn.textContent = '⇄';
     swapBtn.title = 'Swap image file in-place';
+    swapBtn.dataset.swapIndex = String(idx);
+    swapBtn.setAttribute('aria-label', `Swap photo ${idx + 1} image`);
     swapBtn.addEventListener('click', () => {
       swapTargetIndex = idx;
       fileSwapInput.click();
@@ -633,8 +713,10 @@ function renderPhotosList() {
     removeBtn.className = 'btn btn--danger btn--sm';
     removeBtn.textContent = '✕';
     removeBtn.title = 'Remove photo';
+    removeBtn.setAttribute('aria-label', `Remove photo ${idx + 1}`);
     removeBtn.addEventListener('click', () => {
       activePhotos.splice(idx, 1);
+      markDirty(true);
       renderPhotosList();
     });
 
@@ -707,7 +789,7 @@ function populateForm() {
   optRevealDelay.value = photoReveal.delayMs ?? 2000;
   optRevealFade.value = photoReveal.fadeDurationMs ?? 600;
   optAutoplayMs.value = normalizeSlideChangeMs(slideshow.autoPlayMs);
-  optMorphMs.value = morph.durationMs || 1350;
+  optMorphMs.value = morph.durationMs ?? 1350;
   optMorphSwirl.value = morph.swirlPx ?? 32;
   optBrightness.value = ascii.brightness ?? 1.08;
   optContrast.value = ascii.contrast ?? 1.2;
@@ -764,19 +846,19 @@ function buildUpdatedConfig() {
     photos: activePhotos.map((p) => ({
       id: p.id,
       ...(p.uploadId ? { uploadId: p.uploadId } : {}),
+      ...(p.fileName ? { fileName: p.fileName } : {}),
       src: p.uploadId ? '' : normalizePhotoSrc(p.src),
       label: p.label,
+      ...(p.title ? { title: String(p.title).slice(0, 120) } : {}),
+      ...(p.date ? { date: String(p.date).slice(0, 60) } : {}),
       caption: p.caption,
       gradientStops: normalizeStopsToRgb(p.gradientStops),
     })),
     music: {
       enabled: optMusicEnabled.checked,
       category: optMusicCategory.value || 'friend',
-      startTrackIndex: Number(optMusicStart.value) || 0,
-      clipDurationSec: Math.min(
-        600,
-        Math.max(0, Number.isFinite(Number(optMusicClip.value)) ? Number(optMusicClip.value) : 10)
-      ),
+      startTrackIndex: Math.max(0, Math.round(readNumberInput(optMusicStart, 0, 0))),
+      clipDurationSec: readNumberInput(optMusicClip, 10, 0, 600),
     },
     celebration: {
       balloonsEnabled: optBalloons.checked,
@@ -788,25 +870,25 @@ function buildUpdatedConfig() {
       enabled: optPandasEnabled.checked,
       spritePreset: optPandasPreset.value || 'both',
       roamArea: optPandasRoam.value === 'portrait' ? 'portrait' : 'viewport',
-      count: Math.min(12, Math.max(1, Number(optPandasCount.value) || 4)),
-      fps: Math.min(30, Math.max(4, Number(optPandasFps.value) || 12)),
-      size: Math.min(200, Math.max(40, Number(optPandasSize.value) || 96)),
-      speed: Math.min(220, Math.max(0, Number(optPandasSpeed.value) || 0)),
+      count: Math.round(readNumberInput(optPandasCount, 4, 1, 12)),
+      fps: Math.round(readNumberInput(optPandasFps, 12, 4, 30)),
+      size: Math.round(readNumberInput(optPandasSize, 96, 40, 200)),
+      speed: readNumberInput(optPandasSpeed, 55, 0, 220),
     },
     cloth: {
       ...(stateConfig.cloth || {}),
       enabled: optClothEnabled.checked,
-      stiffness: Math.min(0.6, Math.max(0.05, Number(optClothStiffness.value) || 0.24)),
+      stiffness: readNumberInput(optClothStiffness, 0.24, 0.05, 0.6),
     },
     ascii: {
       ...(stateConfig.ascii || {}),
-      charset: optCharset.value || ' .,:;+*?%S#@',
-      brightness: Number(optBrightness.value) || 1.08,
-      contrast: Number(optContrast.value) || 1.2,
-      glowAlpha: Number(optGlow.value) || 0,
+      charset: optCharset.value.length >= 2 ? optCharset.value : ' .,:;+*?%S#@',
+      brightness: readNumberInput(optBrightness, 1.08, 0.5, 2),
+      contrast: readNumberInput(optContrast, 1.2, 0.5, 2.5),
+      glowAlpha: readNumberInput(optGlow, 0.22, 0, 1),
       gradientTint: {
         ...((stateConfig.ascii && stateConfig.ascii.gradientTint) || { enabled: true }),
-        strength: Number(optTintStrength.value) || 0,
+        strength: readNumberInput(optTintStrength, 0.34, 0, 1),
         stops: normalizeStopsToRgb(
           (stateConfig.ascii && stateConfig.ascii.gradientTint && stateConfig.ascii.gradientTint.stops) ||
             DEFAULT_PALETTES[0]
@@ -815,43 +897,31 @@ function buildUpdatedConfig() {
     },
     morph: {
       ...(stateConfig.morph || {}),
-      durationMs: Number(optMorphMs.value) || 1350,
-      swirlPx: Number(optMorphSwirl.value) || 0,
+      durationMs: Math.round(readNumberInput(optMorphMs, 1350, 300)),
+      swirlPx: readNumberInput(optMorphSwirl, 32, 0, 120),
     },
     slideshow: {
       ...(stateConfig.slideshow || {}),
-      autoPlayMs: normalizeSlideChangeMs(optAutoplayMs.value),
+      autoPlayMs: normalizeSlideChangeMs(readNumberInput(optAutoplayMs, 5000, 100, 20000)),
       startAutoPlay: optAutoplay.checked,
     },
     photoReveal: {
       enabled: optRevealEnabled.checked,
-      delayMs: Math.min(30000, Math.max(0, Number(optRevealDelay.value) || 0)),
-      fadeDurationMs: Math.min(10000, Math.max(0, Number(optRevealFade.value) || 0)),
+      delayMs: Math.round(readNumberInput(optRevealDelay, 2000, 0, 30000)),
+      fadeDurationMs: Math.round(readNumberInput(optRevealFade, 600, 0, 10000)),
     },
     memoryBook: {
       enabled: optBookEnabled.checked,
       autoPlayPages: optBookAutoplay.checked,
       fairyEnabled: optBookFairyEnabled.checked,
       musicMode: optBookMusicMode.value === 'best_song' ? 'best_song' : 'playlist',
-      fairyCount: normalizeFairyCount(optBookFairyCount.value),
-      puzzlePieces: normalizePuzzlePieces(optBookPuzzlePieces.value),
-      fairySpeed: normalizeFairySpeed(optBookFairySpeed.value),
-      fairySize: Math.min(
-        160,
-        Math.max(
-          48,
-          Number.isFinite(Number(optBookFairySize.value)) ? Math.round(Number(optBookFairySize.value)) : 92
-        )
-      ),
-      pageDurationMs: normalizeBookPageMs(optBookPageMs.value),
-      glitterParticles: Math.min(
-        5000,
-        Math.max(
-          0,
-          Number.isFinite(Number(optBookGlitter.value)) ? Math.round(Number(optBookGlitter.value)) : 1800
-        )
-      ),
-      bestSongTrackIndex: Number(optBookBestSong.value) || 0,
+      fairyCount: normalizeFairyCount(readNumberInput(optBookFairyCount, 4, 1, 12)),
+      puzzlePieces: normalizePuzzlePieces(readNumberInput(optBookPuzzlePieces, 0, 0, 12)),
+      fairySpeed: normalizeFairySpeed(readNumberInput(optBookFairySpeed, 1, 0.4, 3)),
+      fairySize: Math.round(readNumberInput(optBookFairySize, 92, 48, 160)),
+      pageDurationMs: normalizeBookPageMs(readNumberInput(optBookPageMs, 4500, 1500, 30000)),
+      glitterParticles: Math.round(readNumberInput(optBookGlitter, 1800, 0, 5000)),
+      bestSongTrackIndex: Math.max(0, Math.round(readNumberInput(optBookBestSong, 0, 0))),
       coverTitle: optBookCoverTitle.value.trim() || 'A Little Book of Memories',
       introQuote:
         optBookIntroQuote.value.trim() ||
@@ -870,15 +940,26 @@ async function flushPendingUploads(targetId, user) {
     btnSave.textContent = `Uploading ${i + 1}/${pendingUploads.length}...`;
     await saveUploadedPhoto(targetId, p.uploadId, p.pendingDataUrl, 'image/jpeg', user);
     uploadPreviewCache.set(p.uploadId, p.pendingDataUrl);
+    if (targetId === currentEditId) {
+      knownServerUploadIds.add(p.uploadId);
+    }
     delete p.pendingDataUrl;
   }
 }
 
 async function handleSave() {
   const user = getCurrentUser() || signedInUser;
-  if (!user || !isAuthorizedEditorEmail(user.email)) {
-    showToast('Please sign in with an authorized editor account first.', true);
+  if (!user || !isAuthorizedEditorEmail(user.email, user.emailVerified)) {
+    showToast('Please sign in with an authorized, verified editor account first.', true);
     return;
+  }
+
+  if (activeEditorMode === 'json') {
+    const applied = applyJsonEditorToState();
+    if (!applied.ok) {
+      showToast('Fix the JSON errors before saving to Firestore.', true);
+      return;
+    }
   }
 
   btnSave.disabled = true;
@@ -890,9 +971,28 @@ async function handleSave() {
     const nextConfig = buildUpdatedConfig();
     stateConfig = nextConfig;
     await saveConfigDoc(currentEditId, nextConfig, user);
+
+    const activeUploadIds = new Set(
+      activePhotos.map((p) => p && p.uploadId).filter(Boolean)
+    );
+    const staleUploadIds = Array.from(knownServerUploadIds).filter(
+      (uid) => !activeUploadIds.has(uid)
+    );
+    if (staleUploadIds.length > 0) {
+      await Promise.allSettled(
+        staleUploadIds.map((uid) => deleteUploadedPhoto(currentEditId, uid))
+      );
+      staleUploadIds.forEach((uid) => knownServerUploadIds.delete(uid));
+    }
+    activeUploadIds.forEach((uid) => knownServerUploadIds.add(uid));
+
     existsInFirestore = true;
+    markDirty(false);
 
     renderPhotosList();
+    if (activeEditorMode === 'json') {
+      syncJsonEditorFromForm();
+    }
     dbBadge.textContent = 'Saved in Firestore';
     dbBadge.classList.remove('is-readonly');
     dbBadge.classList.add('is-ready');
@@ -906,9 +1006,147 @@ async function handleSave() {
   }
 }
 
+function updateJsonMetrics(text) {
+  if (!jsonMetrics) return;
+  const lines = text ? text.split(/\r?\n/).length : 0;
+  jsonMetrics.textContent = `${lines} line${lines === 1 ? '' : 's'} · ${text.length.toLocaleString()} chars`;
+}
+
+function renderJsonValidation(result) {
+  if (!jsonStatusPill || !jsonErrorBox || !configJsonEditor) return;
+
+  if (result.ok) {
+    jsonStatusPill.textContent = 'Valid JSON · Schema OK';
+    jsonStatusPill.classList.remove('is-error');
+    jsonStatusPill.classList.add('is-ready');
+    configJsonEditor.classList.remove('is-invalid');
+    jsonErrorBox.hidden = true;
+    jsonErrorBox.textContent = '';
+    return;
+  }
+
+  const count = result.errors.length;
+  jsonStatusPill.textContent = `${count} error${count === 1 ? '' : 's'}`;
+  jsonStatusPill.classList.remove('is-ready');
+  jsonStatusPill.classList.add('is-error');
+  configJsonEditor.classList.add('is-invalid');
+
+  jsonErrorBox.innerHTML = '';
+  const list = document.createElement('ul');
+  result.errors.forEach((msg) => {
+    const li = document.createElement('li');
+    li.textContent = msg;
+    list.appendChild(li);
+  });
+  jsonErrorBox.appendChild(list);
+  jsonErrorBox.hidden = false;
+}
+
+function syncJsonEditorFromForm() {
+  if (!configJsonEditor) return;
+  const current = buildUpdatedConfig();
+  stateConfig = current;
+  const formatted = JSON.stringify(extractEditableConfig(current), null, 2);
+  configJsonEditor.value = formatted;
+  updateJsonMetrics(formatted);
+  renderJsonValidation({ ok: true, errors: [] });
+  if (jsonPendingNote) {
+    jsonPendingNote.hidden = !activePhotos.some((p) => Boolean(p.pendingDataUrl));
+  }
+}
+
+function applyJsonEditorToState({ format = false } = {}) {
+  if (!configJsonEditor) return { ok: true, config: stateConfig };
+
+  const previousByUploadId = new Map();
+  activePhotos.forEach((p) => {
+    if (p && p.uploadId) {
+      previousByUploadId.set(p.uploadId, {
+        pendingDataUrl: p.pendingDataUrl || '',
+        fileName: p.fileName || '',
+      });
+    }
+  });
+
+  const result = validateEditableConfigJson(
+    configJsonEditor.value,
+    currentEditId,
+    baseConfig,
+    manifest
+  );
+  renderJsonValidation(result);
+  if (!result.ok) {
+    return result;
+  }
+
+  const hydratedPhotos = (result.config.photos || []).map((entry) => {
+    if (entry.uploadId && previousByUploadId.has(entry.uploadId)) {
+      const prev = previousByUploadId.get(entry.uploadId);
+      return {
+        ...entry,
+        ...(prev.pendingDataUrl ? { pendingDataUrl: prev.pendingDataUrl } : {}),
+        ...(prev.fileName ? { fileName: prev.fileName } : {}),
+      };
+    }
+    return entry;
+  });
+
+  stateConfig = {
+    ...result.config,
+    photos: hydratedPhotos,
+  };
+  populateForm();
+
+  if (format) {
+    configJsonEditor.value = result.formattedJson;
+    updateJsonMetrics(result.formattedJson);
+  }
+  if (jsonPendingNote) {
+    jsonPendingNote.hidden = !activePhotos.some((p) => Boolean(p.pendingDataUrl));
+  }
+  return { ok: true, config: stateConfig };
+}
+
+function applyEditorModeUI(mode) {
+  activeEditorMode = mode;
+  const isJson = mode === 'json';
+  if (configsFormPanel) configsFormPanel.hidden = isJson;
+  if (configsJsonPanel) configsJsonPanel.hidden = !isJson;
+  if (btnModeForm) {
+    btnModeForm.classList.toggle('is-active', !isJson);
+    btnModeForm.setAttribute('aria-selected', String(!isJson));
+  }
+  if (btnModeJson) {
+    btnModeJson.classList.toggle('is-active', isJson);
+    btnModeJson.setAttribute('aria-selected', String(isJson));
+  }
+}
+
+function setEditorMode(nextMode) {
+  if (nextMode === activeEditorMode) return;
+  if (nextMode === 'json') {
+    syncJsonEditorFromForm();
+    applyEditorModeUI('json');
+    return;
+  }
+
+  const applied = applyJsonEditorToState();
+  if (!applied.ok) {
+    showToast('Fix the JSON errors before switching back to Form Editor.', true);
+    return;
+  }
+  applyEditorModeUI('form');
+}
+
 async function handlePhotoFilesSelected(fileList) {
-  const files = Array.from(fileList || []).filter((f) => f.type.startsWith('image/'));
-  if (!files.length) return;
+  const allFiles = Array.from(fileList || []);
+  if (!allFiles.length) return;
+  const files = allFiles.filter((f) => f.type.startsWith('image/'));
+  if (!files.length) {
+    fileUploadInput.value = '';
+    showToast('Please select image files (JPG, PNG, WebP, etc.).', true);
+    return;
+  }
 
   btnUploadPhotos.disabled = true;
   btnUploadPhotos.textContent = 'Compressing...';
@@ -930,8 +1168,13 @@ async function handlePhotoFilesSelected(fileList) {
         gradientStops: [...DEFAULT_PALETTES[idx % DEFAULT_PALETTES.length]],
       });
     }
+    markDirty(true);
     renderPhotosList();
-    showToast(`Added ${files.length} photo${files.length === 1 ? '' : 's'}. Click "Save to Firestore" to publish.`);
+    const skipped = allFiles.length - files.length;
+    const skippedMsg = skipped > 0 ? ` (skipped ${skipped} non-image file${skipped === 1 ? '' : 's'})` : '';
+    showToast(
+      `Added ${files.length} photo${files.length === 1 ? '' : 's'}${skippedMsg}. Click "Save to Firestore" to publish.`
+    );
   } catch (err) {
     showToast(err.message || 'Failed to process image upload.', true);
   } finally {
@@ -957,6 +1200,7 @@ async function initEditMode(id) {
 
   configsListView.hidden = true;
   configsEditView.hidden = false;
+  applyEditorModeUI('form');
   btnBackList.hidden = false;
   dbBadge.hidden = false;
   previewLink.hidden = false;
@@ -967,27 +1211,38 @@ async function initEditMode(id) {
     const remoteDoc = await fetchConfigDoc(id);
     if (remoteDoc) {
       existsInFirestore = true;
+      knownServerUploadIds = new Set(
+        (Array.isArray(remoteDoc.photos) ? remoteDoc.photos : [])
+          .map((p) => p && p.uploadId)
+          .filter(Boolean)
+      );
       stateConfig = mergeConfigWithDefaults(remoteDoc, id, baseConfig, manifest);
       dbBadge.textContent = 'Loaded from Firestore';
+      dbBadge.classList.remove('is-readonly');
       dbBadge.classList.add('is-ready');
       btnDeleteEdit.hidden = false;
     } else {
       existsInFirestore = false;
+      knownServerUploadIds = new Set();
       stateConfig = buildDefaultConfigForId(id, baseConfig, manifest);
       dbBadge.textContent = 'Default Template (Unsaved)';
+      dbBadge.classList.remove('is-ready');
       dbBadge.classList.add('is-readonly');
       btnDeleteEdit.hidden = true;
     }
   } catch (err) {
     existsInFirestore = false;
+    knownServerUploadIds = new Set();
     stateConfig = buildDefaultConfigForId(id, baseConfig, manifest);
     dbBadge.textContent = 'Default Template';
+    dbBadge.classList.remove('is-ready');
     dbBadge.classList.add('is-readonly');
     btnDeleteEdit.hidden = true;
     showToast(`Loaded default config for "/${id}": ${err.message}`, true);
   }
 
   populateForm();
+  markDirty(false);
 }
 
 /* ============================================================================
@@ -1008,7 +1263,16 @@ function handleAuthUpdate(user) {
   }
 
   const email = user.email || '';
-  if (!isAuthorizedEditorEmail(email)) {
+  if (user.emailVerified === false) {
+    studioShell.hidden = true;
+    authGate.hidden = false;
+    authGateMsg.textContent = `Signed in as ${email}, but your email is not verified. Please use a verified Google account.`;
+    btnGateSignin.textContent = 'Switch Google Account';
+    studioInitialized = false;
+    return;
+  }
+
+  if (!isAuthorizedEditorEmail(email, user.emailVerified)) {
     studioShell.hidden = true;
     authGate.hidden = false;
     authGateMsg.textContent = `Signed in as ${email}. Only ${AUTHORIZED_EDITOR_EMAILS.join(
@@ -1045,8 +1309,22 @@ btnGateSignin.addEventListener('click', async () => {
 });
 
 btnSignout.addEventListener('click', async () => {
-  await signOutUser();
+  try {
+    await signOutUser();
+  } catch (err) {
+    showToast(err.message || 'Failed to sign out.', true);
+  }
 });
+
+if (toastEl) {
+  toastEl.addEventListener('click', () => {
+    if (toastTimer !== null) {
+      window.clearTimeout(toastTimer);
+      toastTimer = null;
+    }
+    toastEl.hidden = true;
+  });
+}
 
 // List mode events
 btnRegenId.addEventListener('click', () => {
@@ -1081,28 +1359,50 @@ renameForm.addEventListener('submit', async (event) => {
   }
 
   const user = getCurrentUser() || signedInUser;
-  if (!user || !isAuthorizedEditorEmail(user.email)) {
-    showToast('Authorized sign-in required to rename.', true);
+  if (!user || !isAuthorizedEditorEmail(user.email, user.emailVerified)) {
+    showToast('Authorized, verified sign-in required to rename.', true);
     return;
   }
 
-  try {
-    await flushPendingUploads(currentEditId, user);
-    const nextConfig = buildUpdatedConfig();
+  if (btnRenameId) {
+    btnRenameId.disabled = true;
+    btnRenameId.textContent = 'Renaming...';
+  }
 
-    if (existsInFirestore) {
-      await renameConfigDoc(currentEditId, newId, nextConfig, user);
-    } else {
-      const existingTarget = await fetchConfigDoc(newId);
-      if (existingTarget) {
-        showToast(`ID "${newId}" already exists in Firestore.`, true);
+  try {
+    if (activeEditorMode === 'json') {
+      const applied = applyJsonEditorToState();
+      if (!applied.ok) {
+        showToast('Fix the JSON errors before renaming.', true);
         return;
       }
+    }
+
+    const existingTarget = await fetchConfigDoc(newId);
+    if (existingTarget) {
+      showToast(`ID "${newId}" already exists in Firestore.`, true);
+      return;
+    }
+
+    if (existsInFirestore) {
+      await flushPendingUploads(currentEditId, user);
+      const nextConfig = buildUpdatedConfig();
+      await renameConfigDoc(currentEditId, newId, nextConfig, user);
+    } else {
+      await flushPendingUploads(newId, user);
+      const nextConfig = buildUpdatedConfig();
       await saveConfigDoc(newId, nextConfig, user);
     }
+
+    markDirty(false);
     window.location.href = `/configs/${encodeURIComponent(newId)}`;
   } catch (err) {
     showToast(err.message || 'Failed to rename config.', true);
+  } finally {
+    if (btnRenameId) {
+      btnRenameId.disabled = false;
+      btnRenameId.textContent = 'Rename ID';
+    }
   }
 });
 
@@ -1113,6 +1413,8 @@ btnDeleteEdit.addEventListener('click', async () => {
   }
   try {
     await deleteConfigWithUploads(currentEditId);
+    markDirty(false);
+    activePhotos = [];
     window.location.href = '/configs';
   } catch (err) {
     showToast(err.message || 'Failed to delete config.', true);
@@ -1136,7 +1438,17 @@ fileSwapInput.addEventListener('change', async (event) => {
   const idx = swapTargetIndex;
   swapTargetIndex = null;
   fileSwapInput.value = '';
-  if (!file || idx === null || !activePhotos[idx] || !file.type.startsWith('image/')) return;
+  if (!file || idx === null || !activePhotos[idx]) return;
+  if (!file.type.startsWith('image/')) {
+    showToast('Please select an image file to swap.', true);
+    return;
+  }
+
+  const activeSwapBtn = photosListEl.querySelector(`button[data-swap-index="${idx}"]`);
+  if (activeSwapBtn) {
+    activeSwapBtn.disabled = true;
+    activeSwapBtn.textContent = '…';
+  }
 
   try {
     const dataUrl = await compressImageFile(file);
@@ -1150,15 +1462,22 @@ fileSwapInput.addEventListener('change', async (event) => {
       fileName: file.name,
       src: '',
     };
+    markDirty(true);
     renderPhotosList();
     showToast(`Swapped image #${idx + 1} with ${file.name}. Click "Save to Firestore" to publish.`);
   } catch (err) {
     showToast(err.message || 'Failed to swap image.', true);
+  } finally {
+    if (activeSwapBtn && activeSwapBtn.isConnected) {
+      activeSwapBtn.disabled = false;
+      activeSwapBtn.textContent = '⇄';
+    }
   }
 });
 
 btnClearPhotos.addEventListener('click', () => {
   activePhotos = [];
+  markDirty(true);
   renderPhotosList();
   showToast('Cleared photo list. Upload new photos or switch folder, then save.');
 });
@@ -1166,9 +1485,125 @@ btnClearPhotos.addEventListener('click', () => {
 btnReset.addEventListener('click', () => {
   stateConfig = buildDefaultConfigForId(currentEditId, baseConfig, manifest);
   populateForm();
+  if (activeEditorMode === 'json') {
+    syncJsonEditorFromForm();
+  }
+  markDirty(true);
   showToast(`Reset form to default template for "/${currentEditId}". Click "Save to Firestore" to publish.`);
 });
 
+if (configsFormPanel) {
+  const onFormMutate = () => markDirty(true);
+  configsFormPanel.addEventListener('input', onFormMutate);
+  configsFormPanel.addEventListener('change', onFormMutate);
+}
+
+if (btnModeForm) {
+  btnModeForm.addEventListener('click', () => setEditorMode('form'));
+}
+
+if (btnModeJson) {
+  btnModeJson.addEventListener('click', () => setEditorMode('json'));
+}
+
+if (configJsonEditor) {
+  configJsonEditor.addEventListener('input', () => {
+    markDirty(true);
+    updateJsonMetrics(configJsonEditor.value);
+    window.clearTimeout(jsonValidationTimer);
+    jsonValidationTimer = window.setTimeout(() => {
+      const res = validateEditableConfigJson(
+        configJsonEditor.value,
+        currentEditId,
+        baseConfig,
+        manifest
+      );
+      renderJsonValidation(res);
+    }, 180);
+  });
+
+  configJsonEditor.addEventListener('keydown', (event) => {
+    if (event.key !== 'Tab') return;
+    event.preventDefault();
+    const start = configJsonEditor.selectionStart;
+    const end = configJsonEditor.selectionEnd;
+    const value = configJsonEditor.value;
+    configJsonEditor.value = `${value.slice(0, start)}  ${value.slice(end)}`;
+    configJsonEditor.selectionStart = configJsonEditor.selectionEnd = start + 2;
+    updateJsonMetrics(configJsonEditor.value);
+  });
+}
+
+if (btnJsonCopy) {
+  btnJsonCopy.addEventListener('click', async () => {
+    const text = configJsonEditor ? configJsonEditor.value : '';
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('Copied full config JSON to clipboard.');
+    } catch {
+      showToast('Clipboard blocked — select all in the JSON box and copy manually.', true);
+    }
+  });
+}
+
+if (btnJsonFormat) {
+  btnJsonFormat.addEventListener('click', () => {
+    const applied = applyJsonEditorToState({ format: true });
+    if (applied.ok) {
+      markDirty(true);
+      showToast('Formatted JSON and synced with form.');
+    } else {
+      showToast('Cannot format: fix JSON errors shown below.', true);
+    }
+  });
+}
+
+if (btnJsonImport && jsonFileInput) {
+  btnJsonImport.addEventListener('click', () => jsonFileInput.click());
+  jsonFileInput.addEventListener('change', async (event) => {
+    const file = event.target.files && event.target.files[0];
+    jsonFileInput.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      configJsonEditor.value = text;
+      updateJsonMetrics(text);
+      markDirty(true);
+      const applied = applyJsonEditorToState({ format: true });
+      if (applied.ok) {
+        showToast(`Imported "${file.name}". Click "Save to Firestore" to publish.`);
+      } else {
+        showToast(`Imported "${file.name}" with validation errors — fix them below.`, true);
+      }
+    } catch (err) {
+      showToast(err.message || 'Failed to read JSON file.', true);
+    }
+  });
+}
+
+if (btnJsonDownload) {
+  btnJsonDownload.addEventListener('click', () => {
+    const text = configJsonEditor ? configJsonEditor.value : '';
+    const blob = new Blob([text], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${currentEditId || 'birthday'}-config.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  });
+}
+
 btnSave.addEventListener('click', handleSave);
+
+window.addEventListener('beforeunload', (event) => {
+  if (!isDirty && !activePhotos.some((p) => Boolean(p && p.pendingDataUrl))) {
+    return;
+  }
+  event.preventDefault();
+  event.returnValue = '';
+});
 
 observeAuth(handleAuthUpdate);

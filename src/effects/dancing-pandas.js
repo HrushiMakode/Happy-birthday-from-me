@@ -117,10 +117,12 @@ export class DancingPandasController {
     this.lastTime = null;
     this.width = 0;
     this.height = 0;
+    this.modeToken = 0;
+    this.resizeHandler = () => this.resize();
 
-    if (this.canvas) {
+    if (this.canvas && typeof window !== 'undefined') {
       this.resize();
-      window.addEventListener('resize', () => this.resize());
+      window.addEventListener('resize', this.resizeHandler);
     }
   }
 
@@ -172,10 +174,19 @@ export class DancingPandasController {
   }
 
   getRoamingBounds(w, h, spriteSize, box) {
+    const isBookStage = Boolean(
+      this.anchorElement &&
+        this.anchorElement.classList &&
+        this.anchorElement.classList.contains('mb-stage')
+    );
     const vp = computeViewportBounds(w, h, spriteSize);
     if (this.config.roamArea !== 'portrait') {
+      const half = Math.max(18, (Number(spriteSize) || 96) * 0.5);
+      const minY = isBookStage ? Math.min(vp.maxY, half + 12) : vp.minY;
       return {
         ...vp,
+        minY,
+        maxY: Math.max(minY, vp.maxY),
         safeRx: Math.max(36, box.halfW * 0.65),
         safeRy: Math.max(36, box.halfH * 0.65),
       };
@@ -184,9 +195,10 @@ export class DancingPandasController {
     const half = Math.max(18, (Number(spriteSize) || 96) * 0.5);
     const outerPadX = Math.max(36, spriteSize * 0.55);
     const outerPadY = Math.max(30, spriteSize * 0.48);
+    const topGuard = isBookStage ? 12 : 76;
     const minX = Math.max(half + 8, box.cx - box.halfW - outerPadX);
     const maxX = Math.min(w - half - 8, box.cx + box.halfW + outerPadX);
-    const minY = Math.max(half + 76, box.cy - box.halfH - outerPadY);
+    const minY = Math.max(half + topGuard, box.cy - box.halfH - outerPadY);
     const maxY = Math.min(h - half - 10, box.cy + box.halfH + outerPadY);
 
     return {
@@ -386,9 +398,17 @@ export class DancingPandasController {
       const dx = d.x - box.cx;
       const dy = d.y - box.cy;
       const normDist = Math.hypot(dx / safeRx, dy / safeRy);
-      if (normDist < 1 && normDist > 0.001) {
-        const nx = dx / normDist;
-        const ny = dy / normDist;
+      if (normDist < 1) {
+        let nx;
+        let ny;
+        if (normDist > 0.001) {
+          nx = dx / normDist;
+          ny = dy / normDist;
+        } else {
+          const fallbackAngle = i * Math.PI * 0.5 + Math.atan2(d.vy || 1, d.vx || 1);
+          nx = Math.cos(fallbackAngle) * safeRx;
+          ny = Math.sin(fallbackAngle) * safeRy;
+        }
         d.x = box.cx + nx;
         d.y = box.cy + ny;
         const dot = d.vx * nx + d.vy * ny;
@@ -399,6 +419,22 @@ export class DancingPandasController {
           const vDot = d.vx * ux + d.vy * uy;
           d.vx -= 2 * vDot * ux;
           d.vy -= 2 * vDot * uy;
+        }
+
+        if (d.x < minX) {
+          d.x = minX;
+          d.vx = Math.abs(d.vx);
+        } else if (d.x > maxX) {
+          d.x = maxX;
+          d.vx = -Math.abs(d.vx);
+        }
+
+        if (d.y < minY) {
+          d.y = minY;
+          d.vy = Math.abs(d.vy);
+        } else if (d.y > maxY) {
+          d.y = maxY;
+          d.vy = -Math.abs(d.vy);
         }
       }
     }
@@ -490,9 +526,10 @@ export class DancingPandasController {
       return;
     }
 
+    const token = this.modeToken;
     this.canvas.hidden = false;
     const anyLoaded = await this.loadSprites();
-    if (!anyLoaded) return;
+    if (!anyLoaded || token !== this.modeToken) return;
 
     if (!this.dancers.length) {
       this.spawnDancers();
@@ -521,6 +558,9 @@ export class DancingPandasController {
   }
 
   async switchMode({ spritePreset, anchorElement, roamArea } = {}) {
+    this.modeToken += 1;
+    const token = this.modeToken;
+
     if (['both', 'dancing_panda', 'purple_butterfly'].includes(spritePreset)) {
       this.config.spritePreset = spritePreset;
     }
@@ -533,6 +573,7 @@ export class DancingPandasController {
 
     if (!this.config.enabled || !this.canvas) return;
     await this.loadSprites();
+    if (token !== this.modeToken) return;
     this.resize();
     this.spawnDancers();
     if (!this.running) {
@@ -543,6 +584,7 @@ export class DancingPandasController {
   }
 
   stop() {
+    this.modeToken += 1;
     this.running = false;
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
@@ -551,6 +593,14 @@ export class DancingPandasController {
     this.heartTrail = [];
     if (this.ctx) {
       this.ctx.clearRect(0, 0, this.width, this.height);
+    }
+  }
+
+  destroy() {
+    this.stop();
+    if (typeof window !== 'undefined' && this.resizeHandler) {
+      window.removeEventListener('resize', this.resizeHandler);
+      this.resizeHandler = null;
     }
   }
 }

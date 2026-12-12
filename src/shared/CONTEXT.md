@@ -8,7 +8,7 @@ Consumed by both `src/viewer/app.js` and `configs/configs-app.js`. Keep this fol
   - **Auth allowlist**: `AUTHORIZED_EDITOR_EMAILS`, `isAuthorizedEditorEmail(email)`.
   - **Route & ID validation**: `parseRoute(pathname, search, baseConfig)`, `isValidConfigId(id)`, `generateShortId(length = 6)`, `getDefaultConfigId(baseConfig)`, `isKnownDefaultId(id, baseConfig, manifest)`.
     - Keep `RESERVED_IDS` updated whenever adding top-level files or folders in the repo root.
-  - **Config resolution & serialization**: `resolveChaptersForConfig(cfg, manifest)`, `buildDefaultConfigForId(id, baseConfig, manifest)`, `mergeConfigWithDefaults(remoteDoc, id, baseConfig, manifest)`, `serializeConfigForFirestore(configObj, id, user)`.
+  - **Config resolution, JSON & serialization**: `resolveChaptersForConfig(cfg, manifest)`, `buildDefaultConfigForId(id, baseConfig, manifest)`, `mergeConfigWithDefaults(remoteDoc, id, baseConfig, manifest)`, `serializeConfigForFirestore(configObj, id, user)`, `extractEditableConfig(configObj)`, `validateEditableConfigJson(rawText, id, baseConfig, manifest)`.
   - **Root showcase, sharing & music/book helpers**: `buildRootShowcaseConfig`, `encodeShareConfig`, `decodeShareConfig`, `mergeClientDraftConfig` (`#c=` URLs), `getMusicCategories`, `resolveMusicTracks`, `DEFAULT_MEMORY_BOOK`, `MEMORY_BOOK_TITLES`, `buildMemoryBookPages`.
   - **Formatting & color helpers**: `DEFAULT_PALETTES`, `rgbToHex`, `hexToRgb`, `normalizeStopsToRgb`, `normalizeStopsToHex`, `formatTrackTitle`, `normalizePhotoSrc`.
 - `firebase-client.js`

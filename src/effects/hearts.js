@@ -21,26 +21,32 @@ export class HeartsOverlayController {
     this.rafId = null;
     this.running = false;
     this.lastTime = null;
+    this.resizeHandler = () => this.resize();
+    this.resizeObserver = null;
 
     if (this.canvas) {
       this.resize();
-      window.addEventListener('resize', () => this.resize());
+      if (typeof window !== 'undefined') {
+        window.addEventListener('resize', this.resizeHandler);
+      }
+      if (typeof ResizeObserver !== 'undefined' && this.container) {
+        this.resizeObserver = new ResizeObserver(() => this.resize());
+        this.resizeObserver.observe(this.container);
+      }
     }
   }
 
   resize() {
     if (!this.canvas || !this.ctx || !this.container) return;
     const rect = this.container.getBoundingClientRect();
-    const w = Math.max(240, Math.round(rect.width || 420));
-    const h = Math.max(240, Math.round(rect.height || 420));
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = rect.width > 0 ? Math.max(1, Math.round(rect.width)) : 420;
+    const h = rect.height > 0 ? Math.max(1, Math.round(rect.height)) : 420;
+    const dpr = Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 2);
 
     this.width = w;
     this.height = h;
     this.canvas.width = Math.round(w * dpr);
     this.canvas.height = Math.round(h * dpr);
-    this.canvas.style.width = `${w}px`;
-    this.canvas.style.height = `${h}px`;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
@@ -167,6 +173,18 @@ export class HeartsOverlayController {
     }
     if (this.ctx) {
       this.ctx.clearRect(0, 0, this.width, this.height);
+    }
+  }
+
+  destroy() {
+    this.stop();
+    if (this.resizeObserver) {
+      this.resizeObserver.disconnect();
+      this.resizeObserver = null;
+    }
+    if (typeof window !== 'undefined' && this.resizeHandler) {
+      window.removeEventListener('resize', this.resizeHandler);
+      this.resizeHandler = null;
     }
   }
 }

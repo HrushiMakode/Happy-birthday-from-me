@@ -113,6 +113,11 @@ export async function fetchUploadedPhoto(configId, uploadId) {
   return snap.exists() ? snap.data().dataUrl : null;
 }
 
+export async function deleteUploadedPhoto(configId, uploadId) {
+  if (!configId || !uploadId) return;
+  await deleteDoc(doc(db, CONFIGS_COLLECTION, configId, UPLOADS_SUBCOLLECTION, uploadId));
+}
+
 export async function deleteConfigWithUploads(id) {
   const uploadsSnap = await getDocs(collection(db, CONFIGS_COLLECTION, id, UPLOADS_SUBCOLLECTION));
   await Promise.all(uploadsSnap.docs.map((d) => deleteDoc(d.ref)));
@@ -135,16 +140,36 @@ export async function renameConfigDoc(oldId, newId, configObj, user) {
     throw new Error(`ID "${newId}" already exists. Delete it first or pick another ID.`);
   }
 
-  // Copy any Firestore-stored photo uploads from oldId -> newId before deleting oldId
-  const oldUploadsSnap = await getDocs(
-    collection(db, CONFIGS_COLLECTION, oldId, UPLOADS_SUBCOLLECTION)
+  const referencedUploadIds = new Set(
+    (Array.isArray(configObj && configObj.photos) ? configObj.photos : [])
+      .map((p) => p && p.uploadId)
+      .filter(Boolean)
   );
-  for (const uploadDoc of oldUploadsSnap.docs) {
-    const data = uploadDoc.data();
-    await saveUploadedPhoto(newId, uploadDoc.id, data.dataUrl, data.mimeType, user);
+
+  // Copy only active Firestore-stored photo uploads from oldId -> newId before deleting oldId
+  const migratedUploadIds = [];
+  if (referencedUploadIds.size > 0) {
+    const oldUploadsSnap = await getDocs(
+      collection(db, CONFIGS_COLLECTION, oldId, UPLOADS_SUBCOLLECTION)
+    );
+    for (const uploadDoc of oldUploadsSnap.docs) {
+      if (!referencedUploadIds.has(uploadDoc.id)) continue;
+      const data = uploadDoc.data();
+      await saveUploadedPhoto(newId, uploadDoc.id, data.dataUrl, data.mimeType, user);
+      migratedUploadIds.push(uploadDoc.id);
+    }
   }
 
-  const saved = await saveConfigDoc(newId, configObj, user);
+  let saved;
+  try {
+    saved = await saveConfigDoc(newId, configObj, user);
+  } catch (err) {
+    await Promise.allSettled(
+      migratedUploadIds.map((uploadId) => deleteUploadedPhoto(newId, uploadId))
+    );
+    throw err;
+  }
+
   await deleteConfigWithUploads(oldId);
   return saved;
 }

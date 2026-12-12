@@ -76,6 +76,8 @@ export class LetterQuillController {
     this._rafId = null;
     this._phaseTimer = null;
     this._hideHandTimer = null;
+    this._isUnrolling = false;
+    this._unrollCleanup = null;
     this._handX = 24;
     this._handY = 24;
 
@@ -85,7 +87,7 @@ export class LetterQuillController {
   _bindEvents() {
     if (this.paperEl) {
       this.paperEl.addEventListener('click', () => {
-        if (this.isWriting) {
+        if (this.isWriting || this._isUnrolling || this._phaseTimer !== null) {
           this.completeImmediately();
         }
       });
@@ -121,6 +123,10 @@ export class LetterQuillController {
       window.clearTimeout(this._hideHandTimer);
       this._hideHandTimer = null;
     }
+    if (typeof this._unrollCleanup === 'function') {
+      this._unrollCleanup();
+    }
+    this._isUnrolling = false;
   }
 
   _syncUnrollMetric() {
@@ -189,10 +195,13 @@ export class LetterQuillController {
       return;
     }
 
+    this._clearTimers();
     this._syncUnrollMetric();
+    this._isUnrolling = true;
     this.scrollEl.classList.add('is-rolled');
-    window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => {
+    this._rafId = window.requestAnimationFrame(() => {
+      this._rafId = window.requestAnimationFrame(() => {
+        this._rafId = null;
         this._unrollNow();
       });
     });
@@ -202,17 +211,48 @@ export class LetterQuillController {
     if (!this.scrollEl) return;
     this._clearTimers();
     this._syncUnrollMetric();
+    this._isUnrolling = true;
     this.scrollEl.classList.remove('is-rolled');
 
-    this._phaseTimer = window.setTimeout(() => {
+    let finished = false;
+    const finishUnroll = () => {
+      if (finished) return;
+      finished = true;
+      if (typeof this._unrollCleanup === 'function') {
+        this._unrollCleanup();
+      }
+      this._isUnrolling = false;
       this.startWriting();
-    }, 920);
+    };
+
+    const fallbackTimer = window.setTimeout(finishUnroll, 1060);
+    const onTransitionEnd = (event) => {
+      if (event.target === this.paperEl && event.propertyName === 'clip-path') {
+        finishUnroll();
+      }
+    };
+
+    if (this.paperEl) {
+      this.paperEl.addEventListener('transitionend', onTransitionEnd);
+    }
+
+    this._unrollCleanup = () => {
+      if (this.paperEl) {
+        this.paperEl.removeEventListener('transitionend', onTransitionEnd);
+      }
+      window.clearTimeout(fallbackTimer);
+      this._unrollCleanup = null;
+    };
   }
 
   replay() {
     if (!this.shouldAnimate || !this.scrollEl) return;
     this._clearTimers();
     this.isWriting = false;
+
+    if (this.paperEl) {
+      this.paperEl.scrollTop = 0;
+    }
 
     for (const span of this.charSpans) {
       span.classList.remove('is-inked');
@@ -246,13 +286,16 @@ export class LetterQuillController {
     const durationMs = Math.min(6200, Math.max(2100, totalChars * 25));
     const startTime = performance.now();
 
-    const paperRect0 = this.paperEl.getBoundingClientRect();
-    const firstRect = this.charSpans[0].getBoundingClientRect();
-    this._handX = Math.max(8, firstRect.left - paperRect0.left);
-    this._handY = Math.max(12, firstRect.top - paperRect0.top + firstRect.height * 0.72);
-
+    this.paperEl.scrollTop = 0;
     this.isWriting = true;
     this.handEl.hidden = false;
+
+    const stageEl0 = this.handEl.offsetParent || this.paperEl.parentElement;
+    const stageRect0 = stageEl0 ? stageEl0.getBoundingClientRect() : this.paperEl.getBoundingClientRect();
+    const firstRect = this.charSpans[0].getBoundingClientRect();
+    this._handX = Math.max(8, firstRect.left - stageRect0.left);
+    this._handY = Math.max(12, firstRect.top - stageRect0.top + firstRect.height * 0.72);
+
     this.handEl.style.transform = `translate3d(${this._handX.toFixed(1)}px, ${this._handY.toFixed(1)}px, 0)`;
     window.requestAnimationFrame(() => {
       if (this.handEl && this.isWriting) {
@@ -274,10 +317,25 @@ export class LetterQuillController {
       }
 
       const activeSpan = this.charSpans[Math.max(0, targetIndex)];
-      const paperRect = this.paperEl.getBoundingClientRect();
+      if (this.paperEl.scrollHeight > this.paperEl.clientHeight + 2) {
+        const paperRectNow = this.paperEl.getBoundingClientRect();
+        const spanRectNow = activeSpan.getBoundingClientRect();
+        const bottomMargin = 44;
+        if (spanRectNow.bottom > paperRectNow.bottom - bottomMargin) {
+          this.paperEl.scrollTop += spanRectNow.bottom - (paperRectNow.bottom - bottomMargin);
+        } else if (spanRectNow.top < paperRectNow.top + 28) {
+          this.paperEl.scrollTop = Math.max(
+            0,
+            this.paperEl.scrollTop - (paperRectNow.top + 28 - spanRectNow.top)
+          );
+        }
+      }
+
+      const stageEl = this.handEl.offsetParent || this.paperEl.parentElement;
+      const stageRect = stageEl ? stageEl.getBoundingClientRect() : this.paperEl.getBoundingClientRect();
       const charRect = activeSpan.getBoundingClientRect();
-      const targetX = charRect.right - paperRect.left + 1;
-      const targetY = charRect.top - paperRect.top + charRect.height * 0.74;
+      const targetX = charRect.right - stageRect.left + 1;
+      const targetY = charRect.top - stageRect.top + charRect.height * 0.74;
 
       const dist = Math.hypot(targetX - this._handX, targetY - this._handY);
       const followRate = dist > 48 ? 0.24 : 0.42;

@@ -29,6 +29,7 @@ export class MusicPlayer {
       Number.isFinite(Number(rawClip)) ? Number(rawClip) : 10
     );
     this.clipDurationSec = this.baseClipDurationSec;
+    this.clipStartOffsetSec = 0;
     this.loopCurrentTrack = false;
 
     this.onChange = typeof options.onChange === 'function' ? options.onChange : () => {};
@@ -37,13 +38,17 @@ export class MusicPlayer {
     this.userPaused = false;
     this.isPlaying = false;
     this.gestureBound = false;
+    this._cleanupGesture = null;
     this.advancingClip = false;
+    this.consecutiveErrors = 0;
+    this.playToken = 0;
 
     this.audio = new Audio();
     this.audio.preload = 'metadata';
 
     this.audio.addEventListener('ended', () => {
       if (this.loopCurrentTrack) {
+        this.clipStartOffsetSec = 0;
         this.audio.currentTime = 0;
         this.play().catch(() => {});
         return;
@@ -60,9 +65,29 @@ export class MusicPlayer {
       this.emitState();
     });
 
+    this.audio.addEventListener('playing', () => {
+      this.consecutiveErrors = 0;
+    });
+
     this.audio.addEventListener('pause', () => {
       this.isPlaying = false;
       this.emitState();
+    });
+
+    this.audio.addEventListener('error', () => {
+      this.isPlaying = false;
+      this.advancingClip = false;
+      this.consecutiveErrors += 1;
+      if (!this.enabled || this.tracks.length === 0) return;
+      if (this.consecutiveErrors >= this.tracks.length) {
+        this.emitState();
+        return;
+      }
+      if (!this.userPaused) {
+        this.next(true);
+      } else {
+        this.emitState();
+      }
     });
 
     if (this.tracks.length > 0) {
@@ -74,8 +99,9 @@ export class MusicPlayer {
   handleClipProgress(currentTimeSec) {
     if (!this.clipDurationSec || this.advancingClip || !this.isPlaying) return;
 
+    const elapsed = Math.max(0, currentTimeSec - this.clipStartOffsetSec);
     const fadeWindow = Math.min(1.0, this.clipDurationSec * 0.25);
-    const remaining = this.clipDurationSec - currentTimeSec;
+    const remaining = this.clipDurationSec - elapsed;
 
     if (remaining <= 0) {
       this.advancingClip = true;
@@ -106,40 +132,71 @@ export class MusicPlayer {
   }
 
   bindFirstGesture(ignoreSelector) {
-    if (!this.enabled || this.gestureBound) return;
+    if (!this.enabled || this.gestureBound || this.userPaused || this.isPlaying) return;
     this.gestureBound = true;
 
-    const unlock = (event) => {
-      if (ignoreSelector && event.target && event.target.closest && event.target.closest(ignoreSelector)) {
+    const cleanup = () => {
+      window.removeEventListener('pointerdown', unlock, { capture: true });
+      window.removeEventListener('keydown', unlock, { capture: true });
+      this.gestureBound = false;
+      this._cleanupGesture = null;
+    };
+
+    const unlock = async (event) => {
+      if (this.userPaused || this.isPlaying) {
+        cleanup();
         return;
       }
-      if (!this.userPaused && !this.isPlaying) {
-        this.play().catch(() => {});
+      if (
+        ignoreSelector &&
+        event.target &&
+        event.target.closest &&
+        event.target.closest(ignoreSelector)
+      ) {
+        return;
+      }
+      const started = await this.play();
+      if (started || this.userPaused || this.isPlaying) {
+        cleanup();
       }
     };
 
-    window.addEventListener('pointerdown', unlock, { once: true, capture: true });
-    window.addEventListener('keydown', unlock, { once: true, capture: true });
+    this._cleanupGesture = cleanup;
+    window.addEventListener('pointerdown', unlock, { capture: true });
+    window.addEventListener('keydown', unlock, { capture: true });
   }
 
   async play() {
-    if (!this.enabled || !this.tracks.length) return;
+    if (!this.enabled || !this.tracks.length) return false;
     this.userPaused = false;
-    this.advancingClip = false;
     this.audio.volume = 1;
     const track = this.getCurrentTrack();
     if (track && !this.audio.src.endsWith(track.src)) {
       this.audio.src = track.src;
     }
+    const token = ++this.playToken;
     try {
       await this.audio.play();
+      this.consecutiveErrors = 0;
+      if (this._cleanupGesture) {
+        this._cleanupGesture();
+      }
+      return true;
     } catch {
       // Autoplay blocked until next explicit click
+      return false;
+    } finally {
+      if (this.playToken === token) {
+        this.advancingClip = false;
+      }
     }
   }
 
   pause() {
     this.userPaused = true;
+    if (this._cleanupGesture) {
+      this._cleanupGesture();
+    }
     this.audio.pause();
   }
 
@@ -148,51 +205,86 @@ export class MusicPlayer {
     if (this.isPlaying) {
       this.pause();
     } else {
+      this.consecutiveErrors = 0;
       await this.play();
     }
   }
 
   async next(autoPlay = true) {
     if (!this.enabled || !this.tracks.length) return;
-    this.advancingClip = false;
+    const shouldPlay = Boolean(autoPlay || this.isPlaying);
+    this.advancingClip = true;
+    this.clipStartOffsetSec = 0;
     this.currentIndex = (this.currentIndex + 1) % this.tracks.length;
+    this.audio.pause();
+    this.isPlaying = false;
     this.audio.volume = 1;
     this.audio.src = this.tracks[this.currentIndex].src;
+    this.audio.load();
     this.emitState();
     this.onTrackChange({
       index: this.currentIndex,
       total: this.tracks.length,
       track: this.getCurrentTrack(),
     });
-    if (autoPlay || this.isPlaying) {
+    if (shouldPlay) {
       await this.play();
+    } else {
+      this.advancingClip = false;
     }
   }
 
   async playTrackAt(index, { fullSong = false, loop = false, autoPlay = true } = {}) {
     if (!this.enabled || !this.tracks.length) return;
-    this.advancingClip = false;
+    const shouldPlay = Boolean(autoPlay && !this.userPaused);
+    this.advancingClip = shouldPlay;
+    this.clipStartOffsetSec = 0;
+    this.consecutiveErrors = 0;
     this.loopCurrentTrack = Boolean(loop);
     this.clipDurationSec = fullSong ? 0 : this.baseClipDurationSec;
     const targetIdx =
       ((Number(index) || 0) % this.tracks.length + this.tracks.length) % this.tracks.length;
     this.currentIndex = targetIdx;
+    this.audio.pause();
+    this.isPlaying = false;
     this.audio.volume = 1;
     this.audio.src = this.tracks[this.currentIndex].src;
+    this.audio.load();
     try {
       this.audio.currentTime = 0;
     } catch {
       // Ignore if metadata not loaded yet
     }
     this.emitState();
-    if (autoPlay && !this.userPaused) {
+    if (shouldPlay) {
       await this.play();
+    } else {
+      this.advancingClip = false;
+    }
+  }
+
+  setClipMode({ fullSong = false, loop = false } = {}) {
+    this.loopCurrentTrack = Boolean(loop);
+    this.clipDurationSec = fullSong ? 0 : this.baseClipDurationSec;
+    this.advancingClip = false;
+    this.audio.volume = 1;
+    if (!fullSong) {
+      this.clipStartOffsetSec = Number.isFinite(this.audio.currentTime)
+        ? this.audio.currentTime
+        : 0;
+    }
+    this.emitState();
+    if (!this.isPlaying && !this.userPaused) {
+      this.play().catch(() => {});
     }
   }
 
   restoreClipPlayback() {
     this.loopCurrentTrack = false;
     this.clipDurationSec = this.baseClipDurationSec;
+    this.clipStartOffsetSec = Number.isFinite(this.audio.currentTime)
+      ? this.audio.currentTime
+      : 0;
     this.advancingClip = false;
     this.audio.volume = 1;
     this.emitState();

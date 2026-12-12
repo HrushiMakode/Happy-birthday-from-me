@@ -53,6 +53,41 @@ function compileShader(gl, type, source) {
   return shader;
 }
 
+function createProbeProgram(gl) {
+  const vs = compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER);
+  const fs = compileShader(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER);
+  if (!vs || !fs) {
+    if (vs) gl.deleteShader(vs);
+    if (fs) gl.deleteShader(fs);
+    return false;
+  }
+  const program = gl.createProgram();
+  gl.attachShader(program, vs);
+  gl.attachShader(program, fs);
+  gl.linkProgram(program);
+  const ok = Boolean(gl.getProgramParameter(program, gl.LINK_STATUS));
+  gl.deleteShader(vs);
+  gl.deleteShader(fs);
+  gl.deleteProgram(program);
+  return ok;
+}
+
+function canInitWebGL() {
+  try {
+    const probe = document.createElement('canvas');
+    const gl =
+      probe.getContext('webgl', { alpha: true, premultipliedAlpha: false, antialias: true }) ||
+      probe.getContext('experimental-webgl', { alpha: true, premultipliedAlpha: false });
+    if (!gl) return false;
+    const ok = createProbeProgram(gl);
+    const loseExt = gl.getExtension('WEBGL_lose_context');
+    if (loseExt) loseExt.loseContext();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 export class ClothMeshController {
   constructor({ canvas, config = {}, reducedMotion = false }) {
     this.canvas = canvas;
@@ -71,6 +106,12 @@ export class ClothMeshController {
     this.sourceCanvas = null;
     this.textureDirty = false;
     this.rafId = null;
+    this.contextLost = false;
+    this.lastSize = null;
+    this.lastFrameTime = null;
+    this.prevDt = 1 / 60;
+    this.posBufferCapacity = 0;
+    this.normBufferCapacity = 0;
 
     this.N = this.config.gridSize;
     this.vertsCount = (this.N + 1) * (this.N + 1);
@@ -96,13 +137,20 @@ export class ClothMeshController {
     if (this.config.enabled && this.canvas) {
       this.initWebGL();
       if (this.gl) {
+        this.bindContextEvents();
         this.bindPointerEvents();
       }
     }
   }
 
   isActive() {
-    return Boolean(this.config.enabled && this.gl && this.program);
+    return Boolean(
+      this.config.enabled &&
+        this.gl &&
+        this.program &&
+        !this.contextLost &&
+        !this.gl.isContextLost()
+    );
   }
 
   initMeshData() {
@@ -153,7 +201,11 @@ export class ClothMeshController {
     this.indices = new Uint16Array(indices);
   }
 
-  initWebGL() {
+  initWebGL({ skipProbe = false } = {}) {
+    if (!skipProbe && !canInitWebGL()) {
+      return;
+    }
+
     const gl =
       this.canvas.getContext('webgl', { alpha: true, premultipliedAlpha: false, antialias: true }) ||
       this.canvas.getContext('experimental-webgl', { alpha: true, premultipliedAlpha: false });
@@ -162,13 +214,20 @@ export class ClothMeshController {
 
     const vs = compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER);
     const fs = compileShader(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER);
-    if (!vs || !fs) return;
+    if (!vs || !fs) {
+      if (vs) gl.deleteShader(vs);
+      if (fs) gl.deleteShader(fs);
+      return;
+    }
 
     const program = gl.createProgram();
     gl.attachShader(program, vs);
     gl.attachShader(program, fs);
     gl.linkProgram(program);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      gl.deleteProgram(program);
       return;
     }
 
@@ -178,6 +237,8 @@ export class ClothMeshController {
     this.normBuffer = gl.createBuffer();
     this.uvBuffer = gl.createBuffer();
     this.idxBuffer = gl.createBuffer();
+    this.posBufferCapacity = 0;
+    this.normBufferCapacity = 0;
 
     gl.bindBuffer(gl.ARRAY_BUFFER, this.uvBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, this.texCoords, gl.STATIC_DRAW);
@@ -200,15 +261,46 @@ export class ClothMeshController {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 
     gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
     this.gl = gl;
     this.program = program;
     this.texture = texture;
   }
 
+  bindContextEvents() {
+    this.canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.contextLost = true;
+      this.grab.active = false;
+      this.lastFrameTime = null;
+      if (this.rafId !== null) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+    });
+
+    this.canvas.addEventListener('webglcontextrestored', () => {
+      this.contextLost = false;
+      this.posBufferCapacity = 0;
+      this.normBufferCapacity = 0;
+      this.initWebGL({ skipProbe: true });
+      if (!this.isActive()) return;
+      if (this.lastSize) {
+        this.syncSize(this.lastSize.cssWidth, this.lastSize.cssHeight, this.lastSize.dpr);
+      } else {
+        this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+      }
+      if (this.sourceCanvas) {
+        this.textureDirty = true;
+        this.ensureLoop();
+      }
+    });
+  }
+
   syncSize(cssWidth, cssHeight, dpr) {
-    if (!this.canvas || !this.gl) return;
+    this.lastSize = { cssWidth, cssHeight, dpr };
+    if (!this.canvas || !this.gl || this.contextLost || this.gl.isContextLost()) return;
     this.canvas.style.width = `${cssWidth}px`;
     this.canvas.style.height = `${cssHeight}px`;
     this.canvas.width = Math.round(cssWidth * dpr);
@@ -237,7 +329,11 @@ export class ClothMeshController {
     this.canvas.addEventListener('pointerdown', (e) => {
       if (this.reducedMotion || e.pointerType === 'touch') return;
       activePointerId = e.pointerId;
-      this.canvas.setPointerCapture(e.pointerId);
+      try {
+        this.canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore synthetic or unsupported pointer capture errors
+      }
       const pt = this.clientToNdc(e.clientX, e.clientY);
       this.grab.active = true;
       this.grab.startX = pt.x;
@@ -320,12 +416,20 @@ export class ClothMeshController {
     this.canvas.addEventListener('touchcancel', endTouchPinch);
   }
 
-  stepPhysics() {
+  stepPhysics(dt = 1 / 60) {
     const N = this.N;
-    const damping = this.config.damping;
+    const safeDt = clamp(Number(dt) || 1 / 60, 0.001, 0.05);
+    const dtScale = safeDt * 60;
+    const dtScaleSq = dtScale * dtScale;
+    const prevDt = clamp(this.prevDt || 1 / 60, 0.001, 0.05);
+    const velTimeRatio = safeDt / prevDt;
+    this.prevDt = safeDt;
+
+    const damping = Math.pow(this.config.damping, dtScale);
     const stiffness = this.config.stiffness;
     const pinchRadius = this.config.pinchRadius;
     const restSpacing = 2 / N;
+    const relaxScale = Math.min(1, dtScale);
 
     let maxEnergy = 0;
 
@@ -341,9 +445,9 @@ export class ClothMeshController {
         const y = this.positions[i3 + 1];
         const z = this.positions[i3 + 2];
 
-        const vx = (x - this.oldPositions[i3]) * damping;
-        const vy = (y - this.oldPositions[i3 + 1]) * damping;
-        const vz = (z - this.oldPositions[i3 + 2]) * damping;
+        const vx = (x - this.oldPositions[i3]) * velTimeRatio * damping;
+        const vy = (y - this.oldPositions[i3 + 1]) * velTimeRatio * damping;
+        const vz = (z - this.oldPositions[i3 + 2]) * velTimeRatio * damping;
 
         this.oldPositions[i3] = x;
         this.oldPositions[i3 + 1] = y;
@@ -353,11 +457,11 @@ export class ClothMeshController {
         const ry = this.restPositions[i2 + 1];
 
         const isEdge = ix === 0 || ix === N || iy === 0 || iy === N;
-        const anchor = isEdge ? Math.min(0.65, stiffness * 1.8) : stiffness * 0.42;
+        const anchor = (isEdge ? Math.min(0.65, stiffness * 1.8) : stiffness * 0.42) * dtScaleSq;
 
         let nx = x + vx + (rx - x) * anchor;
         let ny = y + vy + (ry - y) * anchor;
-        let nz = z + vz + (0 - z) * (stiffness * 0.65);
+        let nz = z + vz + (0 - z) * (stiffness * 0.65) * dtScaleSq;
 
         if (this.grab.active) {
           const dxRest = rx - this.grab.startX;
@@ -368,9 +472,11 @@ export class ClothMeshController {
             const falloff = t * t * (3 - 2 * t);
             const targetX = rx + (this.grab.curX - this.grab.startX) - dxRest * this.grab.squeeze;
             const targetY = ry + (this.grab.curY - this.grab.startY) - dyRest * this.grab.squeeze;
-            nx += (targetX - nx) * falloff * 0.72;
-            ny += (targetY - ny) * falloff * 0.72;
-            nz += (this.grab.pinchZ * falloff - nz) * 0.55;
+            const xyBlend = 1 - Math.pow(1 - falloff * 0.72, dtScale);
+            const zBlend = 1 - Math.pow(1 - 0.55, dtScale);
+            nx += (targetX - nx) * xyBlend;
+            ny += (targetY - ny) * xyBlend;
+            nz += (this.grab.pinchZ * falloff - nz) * zBlend;
           }
         }
 
@@ -395,7 +501,7 @@ export class ClothMeshController {
             const dy = this.positions[r3 + 1] - this.positions[i3 + 1];
             const dz = this.positions[r3 + 2] - this.positions[i3 + 2];
             const d = Math.hypot(dx, dy, dz) || 1e-6;
-            const diff = ((d - restSpacing) / d) * 0.36;
+            const diff = ((d - restSpacing) / d) * 0.36 * relaxScale;
             if (!this.pinned[idx]) {
               this.positions[i3] += dx * diff;
               this.positions[i3 + 1] += dy * diff;
@@ -415,7 +521,7 @@ export class ClothMeshController {
             const dy = this.positions[d3 + 1] - this.positions[i3 + 1];
             const dz = this.positions[d3 + 2] - this.positions[i3 + 2];
             const d = Math.hypot(dx, dy, dz) || 1e-6;
-            const diff = ((d - restSpacing) / d) * 0.36;
+            const diff = ((d - restSpacing) / d) * 0.36 * relaxScale;
             if (!this.pinned[idx]) {
               this.positions[i3] += dx * diff;
               this.positions[i3 + 1] += dy * diff;
@@ -432,6 +538,7 @@ export class ClothMeshController {
     }
 
     // 3. Snap tiny residual motion & compute surface normals for fold shading
+    const invDtScale = 1 / Math.max(0.25, dtScale);
     for (let iy = 0; iy <= N; iy++) {
       for (let ix = 0; ix <= N; ix++) {
         const idx = iy * (N + 1) + ix;
@@ -441,8 +548,9 @@ export class ClothMeshController {
           Math.abs(this.positions[i3] - this.restPositions[i2]) +
           Math.abs(this.positions[i3 + 1] - this.restPositions[i2 + 1]) +
           Math.abs(this.positions[i3 + 2]) +
-          Math.abs(this.positions[i3] - this.oldPositions[i3]) +
-          Math.abs(this.positions[i3 + 1] - this.oldPositions[i3 + 1]);
+          (Math.abs(this.positions[i3] - this.oldPositions[i3]) +
+            Math.abs(this.positions[i3 + 1] - this.oldPositions[i3 + 1])) *
+            invDtScale;
         if (disp > maxEnergy) maxEnergy = disp;
 
         const left = ix > 0 ? idx - 1 : idx;
@@ -481,7 +589,9 @@ export class ClothMeshController {
 
   render() {
     const gl = this.gl;
-    if (!gl || !this.program || !this.sourceCanvas) return;
+    if (!gl || !this.program || !this.sourceCanvas || this.contextLost || gl.isContextLost()) {
+      return;
+    }
 
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
@@ -493,12 +603,22 @@ export class ClothMeshController {
     }
 
     gl.bindBuffer(gl.ARRAY_BUFFER, this.posBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER, this.positions, gl.DYNAMIC_DRAW);
+    if (this.posBufferCapacity !== this.positions.byteLength) {
+      gl.bufferData(gl.ARRAY_BUFFER, this.positions, gl.DYNAMIC_DRAW);
+      this.posBufferCapacity = this.positions.byteLength;
+    } else {
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.positions);
+    }
     gl.enableVertexAttribArray(this.posLoc);
     gl.vertexAttribPointer(this.posLoc, 3, gl.FLOAT, false, 0, 0);
 
     gl.bindBuffer(gl.ARRAY_BUFFER, this.normBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER, this.normals, gl.DYNAMIC_DRAW);
+    if (this.normBufferCapacity !== this.normals.byteLength) {
+      gl.bufferData(gl.ARRAY_BUFFER, this.normals, gl.DYNAMIC_DRAW);
+      this.normBufferCapacity = this.normals.byteLength;
+    } else {
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.normals);
+    }
     gl.enableVertexAttribArray(this.normLoc);
     gl.vertexAttribPointer(this.normLoc, 3, gl.FLOAT, false, 0, 0);
 
@@ -508,15 +628,25 @@ export class ClothMeshController {
 
   ensureLoop() {
     if (this.rafId !== null || !this.isActive()) return;
+    this.lastFrameTime = null;
+    this.prevDt = 1 / 60;
 
-    const tick = () => {
-      const stillMoving = this.stepPhysics();
+    const tick = (now) => {
+      if (!this.isActive()) {
+        this.rafId = null;
+        this.lastFrameTime = null;
+        return;
+      }
+      const dt = this.lastFrameTime !== null ? (now - this.lastFrameTime) / 1000 : 1 / 60;
+      this.lastFrameTime = now;
+      const stillMoving = this.stepPhysics(dt);
       this.render();
 
       if (stillMoving || this.grab.active || this.textureDirty) {
         this.rafId = requestAnimationFrame(tick);
       } else {
         this.rafId = null;
+        this.lastFrameTime = null;
       }
     };
 

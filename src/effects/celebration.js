@@ -1,4 +1,5 @@
 const DEFAULT_CONFETTI_COLORS = ['#ffd6a5', '#ffa6c1', '#bdb2ff', '#fff5eb', '#a0c4ff'];
+const MAX_PARTICLES = 800;
 
 function rgbTupleToCss(rgb, alpha = 1) {
   if (!Array.isArray(rgb) || rgb.length < 3) return `rgba(255, 214, 165, ${alpha})`;
@@ -42,10 +43,12 @@ export class CelebrationController {
     this.balloons = [];
     this.currentColors = DEFAULT_CONFETTI_COLORS;
     this.respawnTimers = new Set();
+    this.popperTimers = new Map();
+    this.resizeHandler = () => this.resizeCanvas();
 
-    if (this.canvas) {
+    if (this.canvas && typeof window !== 'undefined') {
       this.resizeCanvas();
-      window.addEventListener('resize', () => this.resizeCanvas());
+      window.addEventListener('resize', this.resizeHandler);
     }
 
     if (this.balloonBar && this.balloonsEnabled) {
@@ -81,15 +84,24 @@ export class CelebrationController {
   }
 
   popPartyPopper(btn, side = 'left') {
-    if (!this.poppersEnabled || !btn) return;
+    if (!this.poppersEnabled || !btn || this.reducedMotion) return;
+
+    const prevTimer = this.popperTimers.get(btn);
+    if (prevTimer !== undefined) {
+      window.clearTimeout(prevTimer);
+    }
     btn.classList.remove('is-popping');
     if (typeof btn.offsetWidth === 'number') {
       void btn.offsetWidth;
     }
     btn.classList.add('is-popping');
-    window.setTimeout(() => btn.classList.remove('is-popping'), 450);
+    const timer = window.setTimeout(() => {
+      this.popperTimers.delete(btn);
+      btn.classList.remove('is-popping');
+    }, 450);
+    this.popperTimers.set(btn, timer);
 
-    if (this.reducedMotion || !this.ctx) return;
+    if (!this.confettiEnabled || !this.ctx) return;
 
     const rect = btn.getBoundingClientRect();
     const ox = side === 'left' ? rect.left + rect.width * 0.72 : rect.left + rect.width * 0.28;
@@ -118,6 +130,7 @@ export class CelebrationController {
       });
     }
 
+    this.capParticles();
     this.ensureLoop();
   }
 
@@ -153,9 +166,13 @@ export class CelebrationController {
       btn.type = 'button';
       btn.className = 'balloon';
       btn.setAttribute('aria-label', 'Pop balloon');
-      btn.style.setProperty('--bob-delay', `${(i * 0.45).toFixed(2)}s`);
-      btn.style.setProperty('--bob-duration', `${(3.6 + (i % 3) * 0.65).toFixed(2)}s`);
-      btn.style.setProperty('--balloon-tilt', `${((i % 2 === 0 ? -1 : 1) * (2 + (i % 3))).toFixed(1)}deg`);
+      if (this.reducedMotion) {
+        btn.style.animation = 'none';
+      } else {
+        btn.style.setProperty('--bob-delay', `${(i * 0.45).toFixed(2)}s`);
+        btn.style.setProperty('--bob-duration', `${(3.6 + (i % 3) * 0.65).toFixed(2)}s`);
+        btn.style.setProperty('--balloon-tilt', `${((i % 2 === 0 ? -1 : 1) * (2 + (i % 3))).toFixed(1)}deg`);
+      }
 
       const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       svg.setAttribute('viewBox', '0 0 44 68');
@@ -217,8 +234,14 @@ export class CelebrationController {
     }
   }
 
+  capParticles() {
+    if (this.particles.length > MAX_PARTICLES) {
+      this.particles.splice(0, this.particles.length - MAX_PARTICLES);
+    }
+  }
+
   spawnBurst(x, y, count = 24) {
-    if (this.reducedMotion || !this.ctx) return;
+    if (this.reducedMotion || !this.confettiEnabled || !this.ctx) return;
 
     for (let i = 0; i < count; i++) {
       const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35;
@@ -240,6 +263,7 @@ export class CelebrationController {
       });
     }
 
+    this.capParticles();
     this.ensureLoop();
   }
 
@@ -271,6 +295,7 @@ export class CelebrationController {
       });
     }
 
+    this.capParticles();
     this.ensureLoop();
   }
 
@@ -308,6 +333,7 @@ export class CelebrationController {
       });
     }
 
+    this.capParticles();
     this.ensureLoop();
   }
 
@@ -333,9 +359,11 @@ export class CelebrationController {
 
     if (this.balloonsEnabled && this.balloons.length) {
       this.balloons.forEach((btn, idx) => {
-        window.setTimeout(() => {
+        const timer = window.setTimeout(() => {
+          this.respawnTimers.delete(timer);
           this.popBalloon(btn, true);
         }, idx * 55);
+        this.respawnTimers.add(timer);
       });
     }
 
@@ -343,6 +371,30 @@ export class CelebrationController {
       this.popPartyPoppers();
       this.spawnTopShower(88);
       this.spawnGlitterShow(110);
+    }
+  }
+
+  destroy() {
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    for (const timer of this.respawnTimers) {
+      window.clearTimeout(timer);
+    }
+    this.respawnTimers.clear();
+    for (const [btn, timer] of this.popperTimers) {
+      window.clearTimeout(timer);
+      if (btn && btn.classList) btn.classList.remove('is-popping');
+    }
+    this.popperTimers.clear();
+    this.particles = [];
+    if (this.ctx) {
+      this.ctx.clearRect(0, 0, this.width || 0, this.height || 0);
+    }
+    if (typeof window !== 'undefined' && this.resizeHandler) {
+      window.removeEventListener('resize', this.resizeHandler);
+      this.resizeHandler = null;
     }
   }
 

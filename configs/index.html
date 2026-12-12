@@ -59,7 +59,7 @@
       </header>
 
       <main class="container">
-        <p id="toast" class="toast" hidden></p>
+        <p id="toast" class="toast" role="status" aria-live="polite" hidden></p>
 
         <!-- LIST VIEW: /configs -->
         <section id="configs-list-view" class="list-view" hidden>
@@ -133,6 +133,36 @@
               <button id="btn-rename-id" class="btn btn--ghost" type="submit">Rename ID</button>
             </form>
           </section>
+
+          <div class="mode-switch-bar" role="tablist" aria-label="Config editor mode">
+            <div class="mode-tabs">
+              <button
+                id="btn-mode-form"
+                class="mode-tab is-active"
+                type="button"
+                role="tab"
+                aria-selected="true"
+                aria-controls="configs-form-panel"
+              >
+                Form Editor
+              </button>
+              <button
+                id="btn-mode-json"
+                class="mode-tab"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                aria-controls="configs-json-panel"
+              >
+                JSON Editor
+              </button>
+            </div>
+            <span class="mode-hint">
+              Switch to JSON to copy, paste, or update the entire config via an AI agent.
+            </span>
+          </div>
+
+          <div id="configs-form-panel" class="edit-view" role="tabpanel" aria-labelledby="btn-mode-form">
 
           <section class="card" aria-labelledby="sec-person">
             <div class="card-head">
@@ -502,7 +532,7 @@
               </label>
 
               <label class="field">
-                <span class="field-label">Start / Best Song (from category)</span>
+                <span class="field-label">Memory Book Start / Best Song</span>
                 <select id="opt-book-best-song" class="input"></select>
               </label>
 
@@ -588,6 +618,66 @@
                 <input id="opt-book-closing-subtitle" class="input" type="text" placeholder="Wishing you countless reasons to smile." />
               </label>
             </div>
+          </section>
+          </div>
+
+          <section
+            id="configs-json-panel"
+            class="card json-panel"
+            role="tabpanel"
+            aria-labelledby="btn-mode-json"
+            hidden
+          >
+            <div class="card-head card-head--row">
+              <div>
+                <h2 class="card-title">Full Config JSON</h2>
+                <p class="card-sub">
+                  Edit the complete Firestore config JSON directly. Colors accept <code>#hex</code> or <code>[r, g, b]</code>; missing optional fields auto-fill from defaults.
+                </p>
+              </div>
+              <div class="inline-row">
+                <span id="json-status-pill" class="status-pill is-ready">Valid JSON · Schema OK</span>
+                <span id="json-metrics" class="count-badge">0 lines</span>
+              </div>
+            </div>
+
+            <div class="json-toolbar">
+              <div class="inline-row">
+                <button id="btn-json-copy" class="btn btn--ghost btn--sm" type="button">
+                  Copy JSON
+                </button>
+                <button id="btn-json-format" class="btn btn--ghost btn--sm" type="button">
+                  Format
+                </button>
+              </div>
+              <div class="inline-row">
+                <button id="btn-json-import" class="btn btn--ghost btn--sm" type="button">
+                  Import .json
+                </button>
+                <button id="btn-json-download" class="btn btn--ghost btn--sm" type="button">
+                  Download .json
+                </button>
+                <input
+                  id="json-file-input"
+                  type="file"
+                  accept="application/json,.json"
+                  hidden
+                />
+              </div>
+            </div>
+
+            <p id="json-pending-note" class="json-pending-note" hidden>
+              You have local photo uploads queued to publish. Keep their <code>uploadId</code> entries in <code>photos</code> so they upload to Firestore on Save.
+            </p>
+
+            <div id="json-error-box" class="json-error-box" role="alert" hidden></div>
+
+            <textarea
+              id="config-json-editor"
+              class="input input--mono json-editor"
+              spellcheck="false"
+              aria-label="Full configuration JSON"
+            ></textarea>
           </section>
         </div>
       </main>

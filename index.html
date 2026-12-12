@@ -84,7 +84,7 @@
     </div>
     <canvas id="confetti-canvas" class="confetti-canvas" aria-hidden="true"></canvas>
 
-    <main id="stage" class="stage" aria-live="polite">
+    <main id="stage" class="stage">
       <section id="message-block" class="message-block" aria-hidden="true">
         <p id="copy-eyebrow" class="eyebrow"></p>
         <h1 id="copy-headline" class="headline"></h1>
@@ -222,22 +222,22 @@
                   <footer id="copy-from" class="personal-from"></footer>
                 </blockquote>
               </div>
-
-              <!-- Animated Writing Hand + Pen from assets/hand.svg (nib tip at 8.13%, 76.76%) -->
-              <div id="letter-hand" class="letter-hand" aria-hidden="true" hidden>
-                <span class="letter-nib-glow" aria-hidden="true"></span>
-                <img
-                  class="letter-hand-img"
-                  src="/assets/hand.svg"
-                  alt=""
-                  draggable="false"
-                />
-              </div>
             </div>
 
             <span class="letter-roll letter-roll--right" aria-hidden="true">
               <span class="letter-roll-cuff"></span>
             </span>
+
+            <!-- Animated Writing Hand + Pen from assets/hand.svg (nib tip at 8.13%, 76.76%) -->
+            <div id="letter-hand" class="letter-hand" aria-hidden="true" hidden>
+              <span class="letter-nib-glow" aria-hidden="true"></span>
+              <img
+                class="letter-hand-img"
+                src="/assets/hand.svg"
+                alt=""
+                draggable="false"
+              />
+            </div>
 
             <button
               id="letter-wax-seal"
@@ -376,7 +376,7 @@
       hidden
     ></section>
 
-    <aside id="try-drawer" class="try-drawer" aria-label="Try Free Client Config" hidden>
+    <aside id="try-drawer" class="try-drawer" role="dialog" aria-modal="false" aria-label="Try Free Client Config" hidden>
       <div class="try-drawer-head">
         <div>
           <p class="eyebrow">Free Browser Studio</p>
@@ -495,7 +495,7 @@
             </select>
           </label>
           <label class="try-field">
-            <span>Start / Best Song</span>
+            <span>Book Start / Best Song</span>
             <select id="try-best-song"></select>
           </label>
           <label class="try-field">
@@ -524,6 +524,10 @@
             <input id="try-book-fairy-speed" type="number" min="0.4" max="3" step="0.1" />
           </label>
           <label class="try-field">
+            <span>Fairy Size (px)</span>
+            <input id="try-book-fairy-size" type="number" min="48" max="160" step="4" />
+          </label>
+          <label class="try-field">
             <span>Book Flip (ms)</span>
             <input id="try-book-page-ms" type="number" min="1500" max="30000" step="250" />
           </label>
@@ -531,9 +535,22 @@
             <span>Flip Glitter</span>
             <input id="try-book-glitter" type="number" min="0" max="5000" step="100" />
           </label>
+          <label class="try-field try-field--wide">
+            <span>Intro Spread Quote</span>
+            <textarea id="try-book-intro-quote" rows="2" placeholder="A collection of beautiful moments..."></textarea>
+          </label>
+          <label class="try-field">
+            <span>Closing Page Title</span>
+            <input id="try-book-closing-title" type="text" placeholder="More Beautiful Moments Ahead" />
+          </label>
+          <label class="try-field">
+            <span>Closing Page Subtitle</span>
+            <input id="try-book-closing-subtitle" type="text" placeholder="Wishing you countless reasons to smile." />
+          </label>
         </div>
 
         <div class="try-checks">
+          <label><input id="try-opt-reveal" type="checkbox" /> Photo Reveal</label>
           <label><input id="try-opt-letter-anim" type="checkbox" /> Quill Scroll</label>
           <label><input id="try-opt-autoplay" type="checkbox" /> Slideshow</label>
           <label><input id="try-opt-book" type="checkbox" /> Memory Book</label>
@@ -547,7 +564,7 @@
           <label><input id="try-opt-cloth" type="checkbox" /> Cloth</label>
         </div>
 
-        <p id="try-status" class="try-status" hidden></p>
+        <p id="try-status" class="try-status" role="status" aria-live="polite" hidden></p>
 
         <div class="try-actions">
           <button id="btn-try-apply" class="intro-btn try-apply-btn" type="submit">

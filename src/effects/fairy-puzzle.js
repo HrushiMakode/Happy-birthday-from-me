@@ -185,10 +185,12 @@ export function keyOutWhiteBackground(img, cols = 6, rows = 4) {
   if (!rawW || !rawH) return img;
 
   // Cap sprite sheet dimensions cleanly to ~1200x800 (divisible by cols/rows) for fast 60fps drawing
-  const targetCellW = Math.min(208, Math.round(rawW / cols));
-  const targetCellH = Math.min(208, Math.round(rawH / rows));
-  const w = targetCellW * cols;
-  const h = targetCellH * rows;
+  const safeCols = Math.max(1, Math.round(Number(cols) || 6));
+  const safeRows = Math.max(1, Math.round(Number(rows) || 4));
+  const targetCellW = Math.max(1, Math.min(208, Math.round(rawW / safeCols)));
+  const targetCellH = Math.max(1, Math.min(208, Math.round(rawH / safeRows)));
+  const w = targetCellW * safeCols;
+  const h = targetCellH * safeRows;
 
   const off = document.createElement('canvas');
   off.width = w;
@@ -212,8 +214,11 @@ export function keyOutWhiteBackground(img, cols = 6, rows = 4) {
 
   // Sample corners: skip keying if sprite already has a transparent background
   const cornerIdx = [0, (w - 1) * 4, (h - 1) * w * 4, ((h - 1) * w + (w - 1)) * 4];
-  const hasOpaqueWhiteCorners = cornerIdx.every((i) => data[i + 3] > 235 && isEdgeWhite(i));
-  if (!hasOpaqueWhiteCorners) {
+  const whiteCornerCount = cornerIdx.reduce(
+    (count, i) => count + (data[i + 3] > 235 && isEdgeWhite(i) ? 1 : 0),
+    0
+  );
+  if (whiteCornerCount < 3) {
     return off;
   }
 
@@ -353,10 +358,12 @@ export class FairyPuzzleOrchestrator {
     this.activeRun = null;
     this.sparkles = [];
     this.lastFrameTime = null;
+    this.revealToken = 0;
+    this.resizeHandler = () => this.resizeOverlay();
     this.resizeOverlay();
 
     if (typeof window !== 'undefined' && this.overlayCanvas) {
-      window.addEventListener('resize', () => this.resizeOverlay());
+      window.addEventListener('resize', this.resizeHandler);
     }
   }
 
@@ -375,6 +382,7 @@ export class FairyPuzzleOrchestrator {
   }
 
   stop() {
+    this.revealToken += 1;
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
@@ -383,6 +391,14 @@ export class FairyPuzzleOrchestrator {
     this.sparkles = [];
     if (this.overlayCtx) {
       this.overlayCtx.clearRect(0, 0, this.overlayWidth || 0, this.overlayHeight || 0);
+    }
+  }
+
+  destroy() {
+    this.stop();
+    if (typeof window !== 'undefined' && this.resizeHandler) {
+      window.removeEventListener('resize', this.resizeHandler);
+      this.resizeHandler = null;
     }
   }
 
@@ -418,7 +434,8 @@ export class FairyPuzzleOrchestrator {
     onAssembleComplete,
   }) {
     this.stop();
-    if (!puzzleCanvas || !imageSrc) return;
+    if (!puzzleCanvas || !imageSrc || puzzleCanvas.isConnected === false) return;
+    const token = this.revealToken;
 
     const img = await new Promise((resolve) => {
       const el = new Image();
@@ -426,7 +443,7 @@ export class FairyPuzzleOrchestrator {
       el.onerror = () => resolve(null);
       el.src = imageSrc;
     });
-    if (!img) return;
+    if (!img || token !== this.revealToken || puzzleCanvas.isConnected === false) return;
 
     const wrapRect = puzzleCanvas.parentElement
       ? puzzleCanvas.parentElement.getBoundingClientRect()
@@ -448,6 +465,7 @@ export class FairyPuzzleOrchestrator {
 
     const regions = generateAmoebaRegions(pieceCount, cw, ch, seed);
     const sprite = await loadKeyedFairySprite(this.spriteDef);
+    if (token !== this.revealToken || puzzleCanvas.isConnected === false) return;
 
     // Shuffle summon order naturally so pieces pop in organically rather than left-to-right
     const order = regions.map((_, i) => i);
@@ -538,11 +556,15 @@ export class FairyPuzzleOrchestrator {
         this.rafId = null;
         return;
       }
+      if (this.activeRun.puzzleCanvas.isConnected === false) {
+        this.stop();
+        return;
+      }
       const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameTime) / 1000));
       this.lastFrameTime = now;
 
       this.step(dt);
-      this.draw();
+      this.draw(dt);
 
       if (
         this.activeRun &&
@@ -581,9 +603,10 @@ export class FairyPuzzleOrchestrator {
     this.sparkles = alive;
   }
 
-  draw() {
+  draw(dt = 0.016) {
     const run = this.activeRun;
-    if (!run) return;
+    if (!run || run.puzzleCanvas.isConnected === false) return;
+    const dtScale = Math.min(2, Math.max(0.05, dt * 60));
     const { puzzleCanvas, pCtx, cw, ch, img, sprite, actors, timing, baseSize, elapsed } = run;
     const rect = puzzleCanvas.getBoundingClientRect();
 
@@ -670,7 +693,7 @@ export class FairyPuzzleOrchestrator {
         fy = inv * inv * actor.entryY + 2 * inv * t * ctrlY + t * t * hoverY;
         fps = 18 * timing.speed;
         frameIndex = Math.floor(localT * fps + actor.frameFloat) % 24;
-        actor.sparkTimer += 0.016;
+        actor.sparkTimer += dt;
         if (actor.sparkTimer > 0.04) {
           actor.sparkTimer = 0;
           this.emitSparkles(fx, fy, 1, false);
@@ -688,7 +711,7 @@ export class FairyPuzzleOrchestrator {
         // Stream sparkles from wand toward amoeba piece
         const wandX = fx + (actor.facingRight ? baseSize * 0.24 : -baseSize * 0.24);
         const wandY = fy - baseSize * 0.08;
-        if (Math.random() < 0.45) {
+        if (Math.random() < 0.45 * dtScale) {
           const lerp = Math.random();
           this.emitSparkles(
             wandX + (targetScreenX - wandX) * lerp,
@@ -712,7 +735,7 @@ export class FairyPuzzleOrchestrator {
         alpha = 1 - outT * 0.65;
         fps = 19 * timing.speed;
         frameIndex = Math.floor(localT * fps + actor.frameFloat) % 24;
-        if (Math.random() < 0.35) {
+        if (Math.random() < 0.35 * dtScale) {
           this.emitSparkles(fx, fy, 1, false);
         }
       }

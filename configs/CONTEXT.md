@@ -12,6 +12,7 @@ Protected configuration dashboard and editor UI served via Firebase Hosting rewr
     - **Rename ID** (`renameConfigDoc`, migrating `uploads/*` subcollection docs and removing the old config doc).
     - **Photo Management**: `Custom uploads only (no folder)` vs `user-data/photos/*` selector, client-side JPEG compression before upload to `configs/{id}/uploads/{uploadId}`, `Swap`, `Up/Down` reorder, `Remove`, `Clear All`, and 3-stop gradient color pickers.
     - **Music & Memory Book Settings**: `Music Category` (`friend`, `crush`, `maa`, `paa`, `all`) dynamically drives both `Starting Song` and Section 5 `Best / Finale Song`, alongside `memoryBook` toggles (`enabled`, `autoPlayPages`), `pageDurationMs`, `glitterParticles` (`0–5000`), and Cover/Intro/Closing text.
+    - **Form | JSON Mode Toggle**: Bidirectional sync between the visual form (`#configs-form-panel`) and full editable JSON (`#configs-json-panel`), with live `firestore.rules` schema validation, `Tab` indentation, **Copy JSON**, **Format**, **Import `.json`**, and **Download `.json`**.
     - **Reset Default** & **Save to Firestore**.
 
 ## Notes

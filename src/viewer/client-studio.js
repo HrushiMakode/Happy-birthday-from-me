@@ -1,4 +1,5 @@
 import {
+  DEFAULT_MEMORY_BOOK,
   DEFAULT_PALETTES,
   decodeShareConfig,
   encodeShareConfig,
@@ -118,13 +119,18 @@ export function initClientStudio({
   const bookMusicModeSelect = document.getElementById('try-book-music-mode');
   const bestSongSelect = document.getElementById('try-best-song');
   const bookTitleInput = document.getElementById('try-book-title');
+  const bookIntroQuoteInput = document.getElementById('try-book-intro-quote');
+  const bookClosingTitleInput = document.getElementById('try-book-closing-title');
+  const bookClosingSubtitleInput = document.getElementById('try-book-closing-subtitle');
   const bookFairyCountInput = document.getElementById('try-book-fairy-count');
+  const bookFairySizeInput = document.getElementById('try-book-fairy-size');
   const bookPuzzleSelect = document.getElementById('try-book-puzzle');
   const bookFairySpeedInput = document.getElementById('try-book-fairy-speed');
   const bookPageMsInput = document.getElementById('try-book-page-ms');
   const bookGlitterInput = document.getElementById('try-book-glitter');
 
   const optAutoplay = document.getElementById('try-opt-autoplay');
+  const optReveal = document.getElementById('try-opt-reveal');
   const optLetterAnim = document.getElementById('try-opt-letter-anim');
   const optBook = document.getElementById('try-opt-book');
   const optBookAutoplay = document.getElementById('try-opt-book-autoplay');
@@ -226,6 +232,7 @@ export function initClientStudio({
   function renderThumbs() {
     thumbsEl.innerHTML = '';
     photoCountEl.textContent = String(workingPhotos.length);
+    const total = workingPhotos.length;
     workingPhotos.forEach((photo, idx) => {
       const item = document.createElement('div');
       item.className = 'try-thumb-item';
@@ -237,11 +244,40 @@ export function initClientStudio({
       removeBtn.className = 'try-thumb-remove';
       removeBtn.textContent = '×';
       removeBtn.title = 'Remove photo';
+      removeBtn.setAttribute('aria-label', `Remove photo ${idx + 1}`);
       removeBtn.addEventListener('click', () => {
         workingPhotos.splice(idx, 1);
         renderThumbs();
+        if (btnTryUpload) btnTryUpload.focus();
       });
       item.append(img, removeBtn);
+
+      if (total > 1) {
+        const makeMoveBtn = (dir, symbol, labelText, edgeStyle, disabled) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = symbol;
+          btn.title = labelText;
+          btn.setAttribute('aria-label', `${labelText} (photo ${idx + 1})`);
+          btn.disabled = disabled;
+          btn.style.cssText = `position:absolute;bottom:2px;${edgeStyle};width:18px;height:18px;border:0;border-radius:999px;background:rgba(0,0,0,0.75);color:#fff;font-size:0.62rem;line-height:1;padding:0;cursor:${
+            disabled ? 'default' : 'pointer'
+          };opacity:${disabled ? '0.35' : '1'};`;
+          btn.addEventListener('click', () => {
+            const target = idx + dir;
+            if (target < 0 || target >= workingPhotos.length) return;
+            const [moved] = workingPhotos.splice(idx, 1);
+            workingPhotos.splice(target, 0, moved);
+            renderThumbs();
+          });
+          return btn;
+        };
+        item.append(
+          makeMoveBtn(-1, '‹', 'Move earlier', 'left:2px', idx === 0),
+          makeMoveBtn(1, '›', 'Move later', 'right:2px', idx === total - 1)
+        );
+      }
+
       thumbsEl.appendChild(item);
     });
   }
@@ -284,13 +320,29 @@ export function initClientStudio({
     populateMusicCategories(activeCat);
     populateTracks(activeCat, music.startTrackIndex || 0, memoryBook.bestSongTrackIndex || 0);
     if (bookTitleInput) {
-      bookTitleInput.value = memoryBook.coverTitle || 'A Little Book of Memories';
+      bookTitleInput.value = memoryBook.coverTitle || DEFAULT_MEMORY_BOOK.coverTitle;
+    }
+    if (bookIntroQuoteInput) {
+      bookIntroQuoteInput.value = memoryBook.introQuote || DEFAULT_MEMORY_BOOK.introQuote;
+    }
+    if (bookClosingTitleInput) {
+      bookClosingTitleInput.value = memoryBook.closingTitle || DEFAULT_MEMORY_BOOK.closingTitle;
+    }
+    if (bookClosingSubtitleInput) {
+      bookClosingSubtitleInput.value =
+        memoryBook.closingSubtitle || DEFAULT_MEMORY_BOOK.closingSubtitle;
     }
     if (bookMusicModeSelect) {
       bookMusicModeSelect.value = memoryBook.musicMode === 'best_song' ? 'best_song' : 'playlist';
     }
     if (bookFairyCountInput) {
       bookFairyCountInput.value = normalizeFairyCount(memoryBook.fairyCount);
+    }
+    if (bookFairySizeInput) {
+      const rawSize = Number(memoryBook.fairySize);
+      bookFairySizeInput.value = Number.isFinite(rawSize)
+        ? Math.min(160, Math.max(48, Math.round(rawSize)))
+        : 92;
     }
     if (bookPuzzleSelect) {
       bookPuzzleSelect.value = String(normalizePuzzlePieces(memoryBook.puzzlePieces));
@@ -311,6 +363,7 @@ export function initClientStudio({
       : 10;
 
     optAutoplay.checked = slideshow.startAutoPlay !== false;
+    if (optReveal) optReveal.checked = reveal.enabled !== false;
     if (optLetterAnim) optLetterAnim.checked = person.letterAnimation !== false;
     if (optBook) optBook.checked = memoryBook.enabled !== false;
     if (optBookAutoplay) optBookAutoplay.checked = memoryBook.autoPlayPages !== false;
@@ -325,8 +378,26 @@ export function initClientStudio({
     renderThumbs();
   }
 
+  function parseOptionalNumber(inputEl, fallback, min, max) {
+    if (!inputEl) return fallback;
+    const raw = String(inputEl.value ?? '').trim();
+    if (raw === '') return fallback;
+    const num = Number(raw);
+    if (!Number.isFinite(num)) return fallback;
+    return Math.min(max, Math.max(min, num));
+  }
+
   function buildDraftFromForm() {
     const starter = mergeClientDraftConfig(null, baseConfig, manifest);
+    const activeReveal = activeConfig.photoReveal || {};
+    const activeMb = activeConfig.memoryBook || {};
+    const fallbackGlitter = Number.isFinite(Number(activeMb.glitterParticles))
+      ? Number(activeMb.glitterParticles)
+      : 1800;
+    const fallbackFairySize = Number.isFinite(Number(activeMb.fairySize))
+      ? Math.min(160, Math.max(48, Math.round(Number(activeMb.fairySize))))
+      : 92;
+
     return {
       person: {
         name: nameInput.value.trim(),
@@ -348,14 +419,14 @@ export function initClientStudio({
         autoPlayMs: normalizeSlideChangeMs(slideMsInput ? slideMsInput.value : 5000),
       },
       photoReveal: {
-        enabled: true,
-        delayMs: Math.min(30000, Math.max(0, Number(revealMsInput.value) || 0)),
+        enabled: optReveal ? optReveal.checked : activeReveal.enabled !== false,
+        delayMs: parseOptionalNumber(revealMsInput, 2000, 0, 30000),
       },
       music: {
         enabled: optMusic.checked,
         category: musicCategorySelect.value || 'friend',
         startTrackIndex: Number(musicTrackSelect.value) || 0,
-        clipDurationSec: Math.min(600, Math.max(0, Number(musicClipInput.value) || 0)),
+        clipDurationSec: parseOptionalNumber(musicClipInput, 10, 0, 600),
       },
       celebration: {
         balloonsEnabled: optBalloons.checked,
@@ -371,41 +442,78 @@ export function initClientStudio({
         enabled: optCloth.checked,
       },
       memoryBook: {
-        enabled: optBook ? optBook.checked : true,
-        autoPlayPages: optBookAutoplay ? optBookAutoplay.checked : true,
-        pageDurationMs: normalizeBookPageMs(bookPageMsInput ? bookPageMsInput.value : 4500),
-        musicMode:
-          bookMusicModeSelect && bookMusicModeSelect.value === 'best_song'
+        enabled: optBook ? optBook.checked : activeMb.enabled !== false,
+        autoPlayPages: optBookAutoplay ? optBookAutoplay.checked : activeMb.autoPlayPages !== false,
+        pageDurationMs: normalizeBookPageMs(
+          bookPageMsInput
+            ? bookPageMsInput.value
+            : activeMb.pageDurationMs ?? DEFAULT_MEMORY_BOOK.pageDurationMs
+        ),
+        musicMode: bookMusicModeSelect
+          ? bookMusicModeSelect.value === 'best_song'
+            ? 'best_song'
+            : 'playlist'
+          : activeMb.musicMode === 'best_song'
             ? 'best_song'
             : 'playlist',
-        fairyEnabled: optFairy ? optFairy.checked : true,
-        fairyCount: bookFairyCountInput ? normalizeFairyCount(bookFairyCountInput.value) : 4,
-        puzzlePieces: bookPuzzleSelect ? normalizePuzzlePieces(bookPuzzleSelect.value) : 0,
-        fairySpeed: bookFairySpeedInput ? normalizeFairySpeed(bookFairySpeedInput.value) : 1,
-        glitterParticles: bookGlitterInput
-          ? Math.min(
-              5000,
-              Math.max(
-                0,
-                Number.isFinite(Number(bookGlitterInput.value))
-                  ? Math.round(Number(bookGlitterInput.value))
-                  : 1800
-              )
-            )
-          : 1800,
-        bestSongTrackIndex: bestSongSelect ? Number(bestSongSelect.value) || 0 : 0,
-        coverTitle:
-          (bookTitleInput && bookTitleInput.value.trim()) || 'A Little Book of Memories',
+        fairyEnabled: optFairy ? optFairy.checked : activeMb.fairyEnabled !== false,
+        fairyCount: bookFairyCountInput
+          ? normalizeFairyCount(bookFairyCountInput.value)
+          : normalizeFairyCount(activeMb.fairyCount),
+        fairySize: Math.round(parseOptionalNumber(bookFairySizeInput, fallbackFairySize, 48, 160)),
+        puzzlePieces: bookPuzzleSelect
+          ? normalizePuzzlePieces(bookPuzzleSelect.value)
+          : normalizePuzzlePieces(activeMb.puzzlePieces),
+        fairySpeed: bookFairySpeedInput
+          ? normalizeFairySpeed(bookFairySpeedInput.value)
+          : normalizeFairySpeed(activeMb.fairySpeed),
+        glitterParticles: Math.round(
+          parseOptionalNumber(bookGlitterInput, fallbackGlitter, 0, 5000)
+        ),
+        bestSongTrackIndex: bestSongSelect
+          ? Number(bestSongSelect.value) || 0
+          : Number(activeMb.bestSongTrackIndex) || 0,
+        coverTitle: bookTitleInput
+          ? bookTitleInput.value.trim() || DEFAULT_MEMORY_BOOK.coverTitle
+          : activeMb.coverTitle || DEFAULT_MEMORY_BOOK.coverTitle,
+        introQuote: bookIntroQuoteInput
+          ? bookIntroQuoteInput.value.trim() || DEFAULT_MEMORY_BOOK.introQuote
+          : activeMb.introQuote || DEFAULT_MEMORY_BOOK.introQuote,
+        closingTitle: bookClosingTitleInput
+          ? bookClosingTitleInput.value.trim() || DEFAULT_MEMORY_BOOK.closingTitle
+          : activeMb.closingTitle || DEFAULT_MEMORY_BOOK.closingTitle,
+        closingSubtitle: bookClosingSubtitleInput
+          ? bookClosingSubtitleInput.value.trim() || DEFAULT_MEMORY_BOOK.closingSubtitle
+          : activeMb.closingSubtitle || DEFAULT_MEMORY_BOOK.closingSubtitle,
       },
     };
   }
 
+  let lastFocusedEl = null;
+
   function openDrawer() {
+    if (!drawer.hidden) return;
+    lastFocusedEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     drawer.hidden = false;
+    const focusTarget = btnCloseTry || drawer.querySelector('input, select, textarea, button');
+    if (focusTarget && typeof focusTarget.focus === 'function') {
+      focusTarget.focus();
+    }
   }
 
   function closeDrawer() {
+    if (drawer.hidden) return;
     drawer.hidden = true;
+    const canRestore =
+      lastFocusedEl &&
+      lastFocusedEl.isConnected &&
+      !lastFocusedEl.closest('[aria-hidden="true"], [hidden], .is-hidden');
+    if (canRestore && typeof lastFocusedEl.focus === 'function') {
+      lastFocusedEl.focus();
+    } else if (btnOpenTry && !tryCtaBar.hidden) {
+      btnOpenTry.focus();
+    }
+    lastFocusedEl = null;
   }
 
   hydrateForm();
@@ -421,11 +529,17 @@ export function initClientStudio({
     populateTracks(musicCategorySelect.value, 0, 0);
   });
 
-  window.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && !drawer.hidden) {
-      closeDrawer();
-    }
-  });
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.key === 'Escape' && !drawer.hidden) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        closeDrawer();
+      }
+    },
+    { capture: true }
+  );
 
   btnTryUpload.addEventListener('click', () => fileInput.click());
   fileInput.addEventListener('change', async (event) => {
@@ -437,22 +551,40 @@ export function initClientStudio({
     try {
       const hadOnlyStarter =
         workingPhotos.length > 0 && workingPhotos.every((p) => !String(p.src).startsWith('data:'));
-      if (hadOnlyStarter) {
+      if (
+        hadOnlyStarter &&
+        window.confirm(
+          'Replace starter artwork with your uploaded photos? (Cancel to keep starter photos too)'
+        )
+      ) {
         workingPhotos = [];
       }
+      const truncated = files.length > 8;
+      const usedLabels = new Set(workingPhotos.map((p) => String(p.label || '').trim()));
+      let nextNum = 1;
       for (const file of files.slice(0, 8)) {
         const dataUrl = await compressClientImage(file);
-        const idx = workingPhotos.length;
+        while (usedLabels.has(String(nextNum).padStart(2, '0'))) {
+          nextNum += 1;
+        }
+        const label = String(nextNum).padStart(2, '0');
+        usedLabels.add(label);
+        const paletteIdx = workingPhotos.length;
         workingPhotos.push({
-          id: `local-${Date.now()}-${idx}`,
+          id: `local-${Date.now()}-${nextNum}-${Math.random().toString(36).slice(2, 6)}`,
           src: dataUrl,
-          label: `${String(idx + 1).padStart(2, '0')}`,
+          label,
           caption: '',
-          gradientStops: [...DEFAULT_PALETTES[idx % DEFAULT_PALETTES.length]],
+          gradientStops: [...DEFAULT_PALETTES[paletteIdx % DEFAULT_PALETTES.length]],
         });
+        nextNum += 1;
       }
       renderThumbs();
-      showStudioStatus('Photos added! Click "Apply & Preview" to see them in ASCII.');
+      showStudioStatus(
+        truncated
+          ? `Added first 8 of ${files.length} selected photos (max 8 per upload). Click "Apply & Preview" to see them in ASCII.`
+          : 'Photos added! Click "Apply & Preview" to see them in ASCII.'
+      );
     } catch (err) {
       showStudioStatus(err.message || 'Could not process image.');
     } finally {

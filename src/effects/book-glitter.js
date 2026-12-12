@@ -21,7 +21,11 @@ export function getGlitterPaletteForPage(page) {
 }
 
 export function computeGlitterParticleCount(viewportWidth, configuredCount = 1800) {
-  const num = Number(configuredCount);
+  const hasConfigured =
+    configuredCount !== null &&
+    configuredCount !== undefined &&
+    String(configuredCount).trim() !== '';
+  const num = hasConfigured ? Number(configuredCount) : 1800;
   const clamped = Math.min(5000, Math.max(0, Number.isFinite(num) ? Math.round(num) : 1800));
   if (clamped === 0) return 0;
   if ((Number(viewportWidth) || 1280) < 720) {
@@ -40,15 +44,16 @@ export class BookGlitterBurst {
     this.lastTime = null;
     this.width = 0;
     this.height = 0;
+    this.resizeHandler = () => this.resize();
 
-    if (this.canvas) {
+    if (this.canvas && typeof window !== 'undefined') {
       this.resize();
-      window.addEventListener('resize', () => this.resize());
+      window.addEventListener('resize', this.resizeHandler);
     }
   }
 
   resize() {
-    if (!this.canvas || !this.ctx) return;
+    if (!this.canvas || !this.ctx || typeof window === 'undefined') return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = window.innerWidth;
     const h = window.innerHeight;
@@ -192,6 +197,14 @@ export class BookGlitterBurst {
     }
     if (this.ctx) {
       this.ctx.clearRect(0, 0, this.width, this.height);
+    }
+  }
+
+  destroy() {
+    this.clear();
+    if (typeof window !== 'undefined' && this.resizeHandler) {
+      window.removeEventListener('resize', this.resizeHandler);
+      this.resizeHandler = null;
     }
   }
 }

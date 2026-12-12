@@ -3,9 +3,20 @@ export const AUTHORIZED_EDITOR_EMAILS = [
   'makodehrushikesh@gmail.com',
 ];
 
-export function isAuthorizedEditorEmail(email) {
-  if (!email) return false;
+export function isAuthorizedEditorEmail(email, emailVerified = true) {
+  if (!email || emailVerified === false) return false;
   return AUTHORIZED_EDITOR_EMAILS.includes(String(email).trim().toLowerCase());
+}
+
+function finiteNumberOr(val, fallback) {
+  if (val === null || val === undefined || val === '' || typeof val === 'boolean') {
+    return fallback;
+  }
+  if (typeof val === 'string' && !val.trim()) {
+    return fallback;
+  }
+  const num = Number(val);
+  return Number.isFinite(num) ? num : fallback;
 }
 
 export const MEMORY_BOOK_TITLES = [
@@ -110,9 +121,10 @@ export function buildMemoryBookPages(chapters, cfg) {
       type: 'memory',
       index: idx,
       memoryTag: `Memory ${num}`,
+      label: ch.label || '',
       title: ch.title || fallbackTitle,
       caption: ch.caption || 'Some moments hold a special place in our hearts forever.',
-      dateLabel: ch.label || '',
+      dateLabel: ch.date || '',
       src: ch.src || '',
       uploadId: ch.uploadId || '',
       gradientStops: ch.gradientStops || DEFAULT_PALETTES[idx % DEFAULT_PALETTES.length],
@@ -391,9 +403,10 @@ export function resolveChaptersForConfig(cfg, manifest) {
   const used = new Set();
   const chapters = [];
 
-  // Preserve configured order for both uploaded photos and matching folder photos
+  // Preserve configured order for uploaded photos, external URLs, and matching folder photos
   configured.forEach((entry, idx) => {
-    if (entry && entry.uploadId) {
+    if (!entry) return;
+    if (entry.uploadId) {
       chapters.push({
         ...entry,
         src: '',
@@ -404,7 +417,32 @@ export function resolveChaptersForConfig(cfg, manifest) {
       return;
     }
 
-    const fileName = entry.file || (entry.src ? decodeURIComponent(entry.src.split('/').pop()) : '');
+    const cleanSrc = typeof entry.src === 'string' ? entry.src.trim() : '';
+    if (
+      cleanSrc.startsWith('http://') ||
+      cleanSrc.startsWith('https://') ||
+      cleanSrc.startsWith('data:')
+    ) {
+      chapters.push({
+        ...entry,
+        id: entry.id || `ext-${chapters.length + 1}`,
+        src: normalizePhotoSrc(cleanSrc),
+        gradientStops: normalizeStopsToRgb(
+          entry.gradientStops || DEFAULT_PALETTES[chapters.length % DEFAULT_PALETTES.length]
+        ),
+      });
+      return;
+    }
+
+    let fileName = entry.file || '';
+    if (!fileName && cleanSrc) {
+      const leaf = cleanSrc.split('/').pop();
+      try {
+        fileName = decodeURIComponent(leaf);
+      } catch {
+        fileName = leaf;
+      }
+    }
     if (fileName && available.has(fileName) && !used.has(fileName)) {
       used.add(fileName);
       chapters.push({
@@ -487,6 +525,8 @@ export function buildDefaultConfigForId(id, baseConfig, manifest) {
       id: ch.id,
       src: ch.src,
       label: ch.label || '',
+      ...(ch.title ? { title: String(ch.title).slice(0, 120) } : {}),
+      ...(ch.date ? { date: String(ch.date).slice(0, 60) } : {}),
       caption: ch.caption || '',
       gradientStops: normalizeStopsToRgb(ch.gradientStops),
     }));
@@ -624,6 +664,8 @@ export function mergeConfigWithDefaults(remoteDoc, id, baseConfig, manifest) {
       ...(entry.uploadId ? { uploadId: String(entry.uploadId) } : {}),
       src: entry.uploadId ? '' : normalizePhotoSrc(entry.src),
       label: String(entry.label || ''),
+      ...(entry.title ? { title: String(entry.title).slice(0, 120) } : {}),
+      ...(entry.date ? { date: String(entry.date).slice(0, 60) } : {}),
       caption: String(entry.caption || ''),
       gradientStops: normalizeStopsToRgb(entry.gradientStops),
     }));
@@ -735,13 +777,13 @@ export function encodeShareConfig(configObj) {
     },
     o: {
       sa: slideshow.startAutoPlay !== false,
-      si: Number.isFinite(Number(slideshow.autoPlayMs)) ? Number(slideshow.autoPlayMs) : 5000,
-      rd: Number.isFinite(Number(photoReveal.delayMs)) ? Number(photoReveal.delayMs) : 2000,
+      si: finiteNumberOr(slideshow.autoPlayMs, 5000),
+      rd: finiteNumberOr(photoReveal.delayMs, 2000),
       re: photoReveal.enabled !== false,
       me: music.enabled !== false,
       mg: String(music.category || 'friend').slice(0, 40),
-      ms: Math.max(0, Number(music.startTrackIndex) || 0),
-      mc: Number.isFinite(Number(music.clipDurationSec)) ? Number(music.clipDurationSec) : 10,
+      ms: Math.max(0, finiteNumberOr(music.startTrackIndex, 0)),
+      mc: Math.min(600, Math.max(0, finiteNumberOr(music.clipDurationSec, 10))),
       be: celebration.balloonsEnabled !== false,
       ce: celebration.confettiOnPhotoChange !== false,
       he: celebration.heartsEnabled !== false,
@@ -755,22 +797,15 @@ export function encodeShareConfig(configObj) {
     mb: {
       en: memoryBook.enabled !== false,
       ap: memoryBook.autoPlayPages !== false,
-      pd: Number.isFinite(Number(memoryBook.pageDurationMs))
-        ? Number(memoryBook.pageDurationMs)
-        : 4500,
-      gb: Number.isFinite(Number(memoryBook.glitterParticles))
-        ? Number(memoryBook.glitterParticles)
-        : 1800,
-      bs: Math.max(0, Number(memoryBook.bestSongTrackIndex) || 0),
+      pd: finiteNumberOr(memoryBook.pageDurationMs, 4500),
+      gb: finiteNumberOr(memoryBook.glitterParticles, 1800),
+      bs: Math.max(0, finiteNumberOr(memoryBook.bestSongTrackIndex, 0)),
       mm: memoryBook.musicMode === 'best_song' ? 'best_song' : 'playlist',
       fe: memoryBook.fairyEnabled !== false,
       fc: normalizeFairyCount(memoryBook.fairyCount),
       fp: normalizePuzzlePieces(memoryBook.puzzlePieces),
       fs: normalizeFairySpeed(memoryBook.fairySpeed),
-      fz: Math.min(
-        160,
-        Math.max(48, Number.isFinite(Number(memoryBook.fairySize)) ? Math.round(Number(memoryBook.fairySize)) : 92)
-      ),
+      fz: Math.min(160, Math.max(48, Math.round(finiteNumberOr(memoryBook.fairySize, 92)))),
       ct: String(memoryBook.coverTitle || '').slice(0, 120),
       iq: String(memoryBook.introQuote || '').slice(0, 320),
       lt: String(memoryBook.closingTitle || '').slice(0, 120),
@@ -822,19 +857,13 @@ export function decodeShareConfig(hashOrToken) {
       },
       photoReveal: {
         enabled: o.re !== false,
-        delayMs: Math.min(
-          30000,
-          Math.max(0, Number.isFinite(Number(o.rd)) ? Number(o.rd) : 2000)
-        ),
+        delayMs: Math.min(30000, Math.max(0, finiteNumberOr(o.rd, 2000))),
       },
       music: {
         enabled: o.me !== false,
         category: String(o.mg || 'friend').slice(0, 40) || 'friend',
-        startTrackIndex: Math.max(0, Number(o.ms) || 0),
-        clipDurationSec: Math.min(
-          600,
-          Math.max(0, Number.isFinite(Number(o.mc)) ? Number(o.mc) : 10)
-        ),
+        startTrackIndex: Math.max(0, finiteNumberOr(o.ms, 0)),
+        clipDurationSec: Math.min(600, Math.max(0, finiteNumberOr(o.mc, 10))),
       },
       celebration: {
         balloonsEnabled: o.be !== false,
@@ -857,18 +886,15 @@ export function decodeShareConfig(hashOrToken) {
         pageDurationMs: normalizeBookPageMs(mb.pd),
         glitterParticles: Math.min(
           5000,
-          Math.max(0, Number.isFinite(Number(mb.gb)) ? Math.round(Number(mb.gb)) : 1800)
+          Math.max(0, Math.round(finiteNumberOr(mb.gb, 1800)))
         ),
-        bestSongTrackIndex: Math.max(0, Number(mb.bs) || 0),
+        bestSongTrackIndex: Math.max(0, finiteNumberOr(mb.bs, 0)),
         musicMode: mb.mm === 'best_song' ? 'best_song' : 'playlist',
         fairyEnabled: mb.fe !== false,
         fairyCount: normalizeFairyCount(mb.fc),
         puzzlePieces: normalizePuzzlePieces(mb.fp),
         fairySpeed: normalizeFairySpeed(mb.fs),
-        fairySize: Math.min(
-          160,
-          Math.max(48, Number.isFinite(Number(mb.fz)) ? Math.round(Number(mb.fz)) : 92)
-        ),
+        fairySize: Math.min(160, Math.max(48, Math.round(finiteNumberOr(mb.fz, 92)))),
         coverTitle: String(mb.ct || DEFAULT_MEMORY_BOOK.coverTitle),
         introQuote: String(mb.iq || DEFAULT_MEMORY_BOOK.introQuote),
         closingTitle: String(mb.lt || DEFAULT_MEMORY_BOOK.closingTitle),
@@ -922,16 +948,23 @@ export function mergeClientDraftConfig(clientOverride, baseConfig, manifest) {
     },
   };
 
-  if (Array.isArray(clientOverride.photos) && clientOverride.photos.length > 0) {
-    merged.photos = clientOverride.photos.map((entry, idx) => ({
-      id: String(entry.id || `local-${idx + 1}`),
-      src: normalizePhotoSrc(entry.src),
-      label: String(entry.label || ''),
-      caption: String(entry.caption || ''),
-      gradientStops: normalizeStopsToRgb(
-        entry.gradientStops || DEFAULT_PALETTES[idx % DEFAULT_PALETTES.length]
-      ),
-    }));
+  if (Array.isArray(clientOverride.photos)) {
+    if (clientOverride.photos.length === 0) {
+      merged.photos = [];
+      merged.autoPopulateFolder = false;
+    } else {
+      merged.photos = clientOverride.photos.map((entry, idx) => ({
+        id: String(entry.id || `local-${idx + 1}`),
+        src: normalizePhotoSrc(entry.src),
+        label: String(entry.label || ''),
+        ...(entry.title ? { title: String(entry.title).slice(0, 120) } : {}),
+        ...(entry.date ? { date: String(entry.date).slice(0, 60) } : {}),
+        caption: String(entry.caption || ''),
+        gradientStops: normalizeStopsToRgb(
+          entry.gradientStops || DEFAULT_PALETTES[idx % DEFAULT_PALETTES.length]
+        ),
+      }));
+    }
   }
 
   return merged;
@@ -969,23 +1002,31 @@ export function serializeConfigForFirestore(configObj, id, user) {
       ...(p.uploadId ? { uploadId: String(p.uploadId).slice(0, 80) } : {}),
       src: p.uploadId ? '' : normalizePhotoSrc(p.src).slice(0, 300),
       label: String(p.label || '').slice(0, 120),
+      ...(p.title ? { title: String(p.title).slice(0, 120) } : {}),
+      ...(p.date ? { date: String(p.date).slice(0, 60) } : {}),
       caption: String(p.caption || '').slice(0, 500),
       gradientStops: normalizeStopsToHex(p.gradientStops).slice(0, 3),
     })),
     ascii: {
-      charset: String(ascii.charset || ' .,:;+*?%S#@').slice(0, 100),
-      brightness: Number(ascii.brightness) || 1.08,
-      contrast: Number(ascii.contrast) || 1.2,
-      glowAlpha: Number(ascii.glowAlpha) || 0,
+      charset:
+        typeof ascii.charset === 'string' && ascii.charset.length >= 2
+          ? ascii.charset.slice(0, 100)
+          : ' .,:;+*?%S#@',
+      brightness: Math.min(2, Math.max(0.5, finiteNumberOr(ascii.brightness, 1.08))),
+      contrast: Math.min(2.5, Math.max(0.5, finiteNumberOr(ascii.contrast, 1.2))),
+      glowAlpha: Math.min(1, Math.max(0, finiteNumberOr(ascii.glowAlpha, 0.22))),
       gradientTint: {
         enabled: ascii.gradientTint ? Boolean(ascii.gradientTint.enabled) : true,
-        strength: Number(ascii.gradientTint && ascii.gradientTint.strength) || 0.34,
+        strength: Math.min(
+          1,
+          Math.max(0, finiteNumberOr(ascii.gradientTint && ascii.gradientTint.strength, 0.34))
+        ),
         stops: normalizeStopsToHex(ascii.gradientTint && ascii.gradientTint.stops).slice(0, 3),
       },
     },
     morph: {
-      durationMs: Number(morph.durationMs) || 1350,
-      swirlPx: Number(morph.swirlPx) || 0,
+      durationMs: Math.max(300, Math.round(finiteNumberOr(morph.durationMs, 1350))),
+      swirlPx: Math.min(120, Math.max(0, finiteNumberOr(morph.swirlPx, 32))),
     },
     slideshow: {
       autoPlayMs: normalizeSlideChangeMs(slideshow.autoPlayMs),
@@ -993,28 +1034,14 @@ export function serializeConfigForFirestore(configObj, id, user) {
     },
     photoReveal: {
       enabled: photoReveal.enabled !== false,
-      delayMs: Math.min(
-        30000,
-        Math.max(0, Number.isFinite(Number(photoReveal.delayMs)) ? Number(photoReveal.delayMs) : 2000)
-      ),
-      fadeDurationMs: Math.min(
-        10000,
-        Math.max(
-          0,
-          Number.isFinite(Number(photoReveal.fadeDurationMs))
-            ? Number(photoReveal.fadeDurationMs)
-            : 600
-        )
-      ),
+      delayMs: Math.min(30000, Math.max(0, finiteNumberOr(photoReveal.delayMs, 2000))),
+      fadeDurationMs: Math.min(10000, Math.max(0, finiteNumberOr(photoReveal.fadeDurationMs, 600))),
     },
     music: {
       enabled: music.enabled !== false,
       category: String(music.category || 'friend').slice(0, 64) || 'friend',
-      startTrackIndex: Math.max(0, Number(music.startTrackIndex) || 0),
-      clipDurationSec: Math.min(
-        600,
-        Math.max(0, Number.isFinite(Number(music.clipDurationSec)) ? Number(music.clipDurationSec) : 10)
-      ),
+      startTrackIndex: Math.max(0, finiteNumberOr(music.startTrackIndex, 0)),
+      clipDurationSec: Math.min(600, Math.max(0, finiteNumberOr(music.clipDurationSec, 10))),
     },
     celebration: {
       balloonsEnabled: celebration.balloonsEnabled !== false,
@@ -1027,14 +1054,14 @@ export function serializeConfigForFirestore(configObj, id, user) {
         ? pandas.spritePreset
         : 'both',
       roamArea: pandas.roamArea === 'portrait' ? 'portrait' : 'viewport',
-      count: Math.min(12, Math.max(1, Number(pandas.count) || 4)),
-      fps: Math.min(30, Math.max(4, Number(pandas.fps) || 12)),
-      size: Math.min(200, Math.max(40, Number(pandas.size) || 96)),
-      speed: Math.min(220, Math.max(0, Number.isFinite(Number(pandas.speed)) ? Number(pandas.speed) : 55)),
+      count: Math.min(12, Math.max(1, finiteNumberOr(pandas.count, 4))),
+      fps: Math.min(30, Math.max(4, finiteNumberOr(pandas.fps, 12))),
+      size: Math.min(200, Math.max(40, finiteNumberOr(pandas.size, 96))),
+      speed: Math.min(220, Math.max(0, finiteNumberOr(pandas.speed, 55))),
     },
     cloth: {
       enabled: cloth.enabled !== false,
-      stiffness: Math.min(0.6, Math.max(0.05, Number(cloth.stiffness) || 0.24)),
+      stiffness: Math.min(0.6, Math.max(0.05, finiteNumberOr(cloth.stiffness, 0.24))),
     },
     memoryBook: {
       enabled: memoryBook.enabled !== false,
@@ -1042,23 +1069,15 @@ export function serializeConfigForFirestore(configObj, id, user) {
       pageDurationMs: normalizeBookPageMs(memoryBook.pageDurationMs),
       glitterParticles: Math.min(
         5000,
-        Math.max(
-          0,
-          Number.isFinite(Number(memoryBook.glitterParticles))
-            ? Math.round(Number(memoryBook.glitterParticles))
-            : 1800
-        )
+        Math.max(0, Math.round(finiteNumberOr(memoryBook.glitterParticles, 1800)))
       ),
-      bestSongTrackIndex: Math.max(0, Number(memoryBook.bestSongTrackIndex) || 0),
+      bestSongTrackIndex: Math.max(0, finiteNumberOr(memoryBook.bestSongTrackIndex, 0)),
       musicMode: memoryBook.musicMode === 'best_song' ? 'best_song' : 'playlist',
       fairyEnabled: memoryBook.fairyEnabled !== false,
       fairyCount: normalizeFairyCount(memoryBook.fairyCount),
       puzzlePieces: normalizePuzzlePieces(memoryBook.puzzlePieces),
       fairySpeed: normalizeFairySpeed(memoryBook.fairySpeed),
-      fairySize: Math.min(
-        160,
-        Math.max(48, Number.isFinite(Number(memoryBook.fairySize)) ? Math.round(Number(memoryBook.fairySize)) : 92)
-      ),
+      fairySize: Math.min(160, Math.max(48, Math.round(finiteNumberOr(memoryBook.fairySize, 92)))),
       coverTitle: String(memoryBook.coverTitle || DEFAULT_MEMORY_BOOK.coverTitle).slice(0, 120),
       introQuote: String(memoryBook.introQuote || DEFAULT_MEMORY_BOOK.introQuote).slice(0, 400),
       closingTitle: String(memoryBook.closingTitle || DEFAULT_MEMORY_BOOK.closingTitle).slice(
@@ -1071,4 +1090,253 @@ export function serializeConfigForFirestore(configObj, id, user) {
     },
     updatedByUid: user.uid,
   };
+}
+
+const EDITABLE_TOP_KEYS = new Set([
+  'person',
+  'photos',
+  'ascii',
+  'morph',
+  'slideshow',
+  'hoverPhoto',
+  'photoReveal',
+  'music',
+  'celebration',
+  'pandas',
+  'cloth',
+  'memoryBook',
+]);
+
+const EDITABLE_PERSON_KEYS = new Set([
+  'name',
+  'username',
+  'headline',
+  'eyebrow',
+  'wishes',
+  'personalMessage',
+  'from',
+  'letterStyle',
+  'letterAnimation',
+  'letterHandSize',
+]);
+
+const SUB_MAP_MAX_KEYS = {
+  ascii: 20,
+  morph: 20,
+  slideshow: 20,
+  hoverPhoto: 20,
+  photoReveal: 10,
+  music: 10,
+  celebration: 10,
+  pandas: 10,
+  cloth: 10,
+  memoryBook: 15,
+};
+
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+function isPlainObject(val) {
+  return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
+}
+
+function isValidColorChannel(n) {
+  return typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 255;
+}
+
+function isValidGradientStop(stop) {
+  if (typeof stop === 'string') return HEX_COLOR_RE.test(stop);
+  if (Array.isArray(stop)) {
+    return stop.length === 3 && stop.every(isValidColorChannel);
+  }
+  if (isPlainObject(stop)) {
+    return (
+      isValidColorChannel(stop.r) &&
+      isValidColorChannel(stop.g) &&
+      isValidColorChannel(stop.b)
+    );
+  }
+  return false;
+}
+
+/**
+ * Extract the clean, Firestore-compatible editable config object (omitting
+ * Firestore metadata like id/updatedAt/updatedByUid and viewer-only keys).
+ */
+export function extractEditableConfig(configObj) {
+  const serialized = serializeConfigForFirestore(configObj || {}, 'editable', { uid: 'editable' });
+  const { id: _id, updatedByUid: _uid, ...editable } = serialized;
+  return editable;
+}
+
+/**
+ * Parse and validate an edited JSON config string against Firestore schema rules,
+ * returning either a normalized config via mergeConfigWithDefaults or field-level errors.
+ */
+export function validateEditableConfigJson(rawText, id, baseConfig, manifest) {
+  const text = String(rawText ?? '');
+  if (!text.trim()) {
+    return { ok: false, errors: ['JSON editor cannot be empty.'] };
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    return { ok: false, errors: [`Invalid JSON syntax: ${err.message}`] };
+  }
+
+  if (!isPlainObject(parsed)) {
+    return { ok: false, errors: ['Root JSON value must be an object ({ ... }).'] };
+  }
+
+  const errors = [];
+  for (const key of Object.keys(parsed)) {
+    if (!EDITABLE_TOP_KEYS.has(key)) {
+      errors.push(
+        `Unknown top-level key "${key}". Allowed keys: ${Array.from(EDITABLE_TOP_KEYS).join(', ')}.`
+      );
+    }
+  }
+
+  if (!isPlainObject(parsed.person)) {
+    errors.push('"person" is required and must be an object.');
+  } else {
+    for (const pKey of Object.keys(parsed.person)) {
+      if (!EDITABLE_PERSON_KEYS.has(pKey)) {
+        errors.push(`Unknown key "person.${pKey}".`);
+      }
+    }
+
+    const shortStringLimits = {
+      name: 160,
+      username: 160,
+      headline: 160,
+      eyebrow: 160,
+      from: 160,
+      wishes: 2000,
+      personalMessage: 2000,
+    };
+    for (const [field, maxLen] of Object.entries(shortStringLimits)) {
+      if (field in parsed.person) {
+        const val = parsed.person[field];
+        if (typeof val !== 'string') {
+          errors.push(`"person.${field}" must be a string.`);
+        } else if (val.length > maxLen) {
+          errors.push(`"person.${field}" exceeds ${maxLen} characters (${val.length}).`);
+        }
+      }
+    }
+
+    if ('letterStyle' in parsed.person) {
+      const ls = parsed.person.letterStyle;
+      if (typeof ls !== 'string' || !['parchment', 'image', 'minimal'].includes(ls)) {
+        errors.push('"person.letterStyle" must be "parchment", "image", or "minimal".');
+      }
+    }
+    if ('letterAnimation' in parsed.person && typeof parsed.person.letterAnimation !== 'boolean') {
+      errors.push('"person.letterAnimation" must be a boolean (true or false).');
+    }
+    if ('letterHandSize' in parsed.person) {
+      const hs = parsed.person.letterHandSize;
+      if (typeof hs !== 'number' || !Number.isFinite(hs) || hs < 56 || hs > 200) {
+        errors.push('"person.letterHandSize" must be a number between 56 and 200.');
+      }
+    }
+  }
+
+  if (!Array.isArray(parsed.photos)) {
+    errors.push('"photos" is required and must be an array.');
+  } else {
+    if (parsed.photos.length > 50) {
+      errors.push(`"photos" supports at most 50 items (found ${parsed.photos.length}).`);
+    }
+    parsed.photos.forEach((entry, idx) => {
+      if (!isPlainObject(entry)) {
+        errors.push(`"photos[${idx}]" must be an object.`);
+        return;
+      }
+      if ('id' in entry && (typeof entry.id !== 'string' || entry.id.length > 100)) {
+        errors.push(`"photos[${idx}].id" must be a string <= 100 characters.`);
+      }
+      if (
+        'uploadId' in entry &&
+        entry.uploadId !== '' &&
+        (typeof entry.uploadId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(entry.uploadId))
+      ) {
+        errors.push(`"photos[${idx}].uploadId" must match ^[a-zA-Z0-9_-]{1,80}$.`);
+      }
+      if ('src' in entry && (typeof entry.src !== 'string' || entry.src.length > 300)) {
+        errors.push(`"photos[${idx}].src" must be a string <= 300 characters.`);
+      }
+      if ('label' in entry && (typeof entry.label !== 'string' || entry.label.length > 120)) {
+        errors.push(`"photos[${idx}].label" must be a string <= 120 characters.`);
+      }
+      if ('title' in entry && (typeof entry.title !== 'string' || entry.title.length > 120)) {
+        errors.push(`"photos[${idx}].title" must be a string <= 120 characters.`);
+      }
+      if ('date' in entry && (typeof entry.date !== 'string' || entry.date.length > 60)) {
+        errors.push(`"photos[${idx}].date" must be a string <= 60 characters.`);
+      }
+      if ('caption' in entry && (typeof entry.caption !== 'string' || entry.caption.length > 500)) {
+        errors.push(`"photos[${idx}].caption" must be a string <= 500 characters.`);
+      }
+      if ('gradientStops' in entry) {
+        if (!Array.isArray(entry.gradientStops)) {
+          errors.push(`"photos[${idx}].gradientStops" must be an array of hex or RGB stops.`);
+        } else {
+          entry.gradientStops.forEach((stop, sIdx) => {
+            if (!isValidGradientStop(stop)) {
+              errors.push(
+                `"photos[${idx}].gradientStops[${sIdx}]" must be a #rrggbb hex string, [r,g,b], or {r,g,b}.`
+              );
+            }
+          });
+        }
+      }
+    });
+  }
+
+  for (const [mapKey, maxKeys] of Object.entries(SUB_MAP_MAX_KEYS)) {
+    if (mapKey in parsed) {
+      const val = parsed[mapKey];
+      if (!isPlainObject(val)) {
+        errors.push(`"${mapKey}" must be an object.`);
+      } else if (Object.keys(val).length > maxKeys) {
+        errors.push(
+          `"${mapKey}" exceeds Firestore limit of ${maxKeys} keys (${Object.keys(val).length}).`
+        );
+      }
+    }
+  }
+
+  if (isPlainObject(parsed.ascii)) {
+    if ('charset' in parsed.ascii) {
+      const cs = parsed.ascii.charset;
+      if (typeof cs !== 'string' || cs.length < 2 || cs.length > 100) {
+        errors.push('"ascii.charset" must be a string between 2 and 100 characters.');
+      }
+    }
+    if (isPlainObject(parsed.ascii.gradientTint) && 'stops' in parsed.ascii.gradientTint) {
+      const tintStops = parsed.ascii.gradientTint.stops;
+      if (!Array.isArray(tintStops)) {
+        errors.push('"ascii.gradientTint.stops" must be an array of hex or RGB stops.');
+      } else {
+        tintStops.forEach((stop, sIdx) => {
+          if (!isValidGradientStop(stop)) {
+            errors.push(
+              `"ascii.gradientTint.stops[${sIdx}]" must be a #rrggbb hex string, [r,g,b], or {r,g,b}.`
+            );
+          }
+        });
+      }
+    }
+  }
+
+  if (errors.length) {
+    return { ok: false, errors };
+  }
+
+  const normalized = mergeConfigWithDefaults(parsed, id, baseConfig, manifest);
+  const formattedJson = JSON.stringify(extractEditableConfig(normalized), null, 2);
+  return { ok: true, config: normalized, formattedJson };
 }

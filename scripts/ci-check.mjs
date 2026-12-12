@@ -55,12 +55,17 @@ const {
   buildMemoryBookPages,
   encodeShareConfig,
   decodeShareConfig,
+  extractEditableConfig,
   formatTrackTitle,
   getMusicCategories,
+  isAuthorizedEditorEmail,
+  mergeClientDraftConfig,
+  mergeConfigWithDefaults,
   resolveChaptersForConfig,
   resolveMusicTracks,
   resolvePuzzlePieceCount,
   serializeConfigForFirestore,
+  validateEditableConfigJson,
 } = await import(path.join(ROOT_DIR, 'src/shared/config-utils.js'));
 const { FairyPuzzleOrchestrator, generateAmoebaRegions } = await import(
   path.join(ROOT_DIR, 'src/effects/fairy-puzzle.js')
@@ -229,5 +234,220 @@ assert.equal(
   ).chapters.length,
   1
 );
+
+const editableShowcase = extractEditableConfig(showcase);
+assert.equal('id' in editableShowcase, false);
+assert.equal('updatedByUid' in editableShowcase, false);
+assert.equal('showcasePerson' in editableShowcase, false);
+assert.equal('animation' in editableShowcase, false);
+assert.ok(editableShowcase.person && Array.isArray(editableShowcase.photos) && editableShowcase.memoryBook);
+
+const validJsonCheck = validateEditableConfigJson(
+  JSON.stringify({
+    person: {
+      headline: 'Happy Birthday Edited',
+      letterStyle: 'minimal',
+      letterHandSize: 120,
+      letterAnimation: false,
+    },
+    photos: [
+      {
+        id: 'p1',
+        uploadId: 'up_abc123',
+        src: '',
+        label: 'Memory 01',
+        caption: 'Hello',
+        gradientStops: ['#ffd6a5', '#ffa6c1', '#bdb2ff'],
+      },
+    ],
+  }),
+  'demo1',
+  baseConfig,
+  manifest
+);
+assert.equal(validJsonCheck.ok, true);
+assert.equal(validJsonCheck.config.person.headline, 'Happy Birthday Edited');
+assert.equal(validJsonCheck.config.person.letterStyle, 'minimal');
+assert.equal(validJsonCheck.config.photos[0].uploadId, 'up_abc123');
+assert.deepEqual(validJsonCheck.config.photos[0].gradientStops[0], [255, 214, 165]);
+
+assert.equal(validateEditableConfigJson('{bad json', 'demo1', baseConfig, manifest).ok, false);
+assert.equal(
+  validateEditableConfigJson(
+    JSON.stringify({ person: {}, photos: [], extraUnknownKey: true }),
+    'demo1',
+    baseConfig,
+    manifest
+  ).ok,
+  false
+);
+assert.equal(
+  validateEditableConfigJson(
+    JSON.stringify({ person: { letterStyle: 'neon' }, photos: [] }),
+    'demo1',
+    baseConfig,
+    manifest
+  ).ok,
+  false
+);
+assert.equal(
+  validateEditableConfigJson(
+    JSON.stringify({ person: { letterHandSize: 300 }, photos: [] }),
+    'demo1',
+    baseConfig,
+    manifest
+  ).ok,
+  false
+);
+
+// Memory book label vs dateLabel contract
+const customBookPages = buildMemoryBookPages(
+  [
+    {
+      id: 'p1',
+      src: '/user-data/photos/butterfly_hashira/a.jpg',
+      label: '01 / 05',
+      title: 'Mountain Morning',
+      date: 'Oct 2024',
+      caption: 'Crisp air.',
+    },
+    {
+      id: 'p2',
+      src: '/user-data/photos/butterfly_hashira/b.jpg',
+      label: '02 / 05',
+      caption: 'No explicit date.',
+    },
+  ],
+  showcase
+);
+assert.equal(customBookPages[2].label, '01 / 05');
+assert.equal(customBookPages[2].dateLabel, 'Oct 2024');
+assert.equal(customBookPages[2].title, 'Mountain Morning');
+assert.equal(customBookPages[3].label, '02 / 05');
+assert.equal(customBookPages[3].dateLabel, '');
+
+// Falsy 0 preservation & null/empty fallback in serializeConfigForFirestore + encodeShareConfig
+const zeroPayload = serializeConfigForFirestore(
+  {
+    ...showcase,
+    ascii: {
+      ...showcase.ascii,
+      glowAlpha: 0,
+      gradientTint: { enabled: true, strength: 0, stops: ['#ffd6a5', '#ffa6c1', '#bdb2ff'] },
+    },
+    morph: { durationMs: 1350, swirlPx: 0 },
+    music: { ...showcase.music, clipDurationSec: 0 },
+  },
+  'zero1',
+  { uid: 'u1' }
+);
+assert.equal(zeroPayload.ascii.gradientTint.strength, 0);
+assert.equal(zeroPayload.ascii.glowAlpha, 0);
+assert.equal(zeroPayload.morph.swirlPx, 0);
+assert.equal(zeroPayload.music.clipDurationSec, 0);
+
+const nullClipTok = encodeShareConfig({
+  ...showcase,
+  music: { ...showcase.music, clipDurationSec: null },
+});
+assert.equal(decodeShareConfig(`#c=${nullClipTok}`).music.clipDurationSec, 10);
+const emptyClipTok = encodeShareConfig({
+  ...showcase,
+  music: { ...showcase.music, clipDurationSec: '' },
+});
+assert.equal(decodeShareConfig(`#c=${emptyClipTok}`).music.clipDurationSec, 10);
+const zeroClipTok = encodeShareConfig({
+  ...showcase,
+  music: { ...showcase.music, clipDurationSec: 0 },
+});
+assert.equal(decodeShareConfig(`#c=${zeroClipTok}`).music.clipDurationSec, 0);
+
+// mergeClientDraftConfig empty photos: [] vs undefined photos
+const clearedDraft = mergeClientDraftConfig({ photos: [] }, baseConfig, manifest);
+assert.deepEqual(clearedDraft.photos, []);
+assert.equal(clearedDraft.autoPopulateFolder, false);
+const undefinedPhotosDraft = mergeClientDraftConfig(
+  { person: { headline: 'Hi' } },
+  baseConfig,
+  manifest
+);
+assert.ok(undefinedPhotosDraft.photos.length > 0);
+
+// resolveChaptersForConfig preserves external URLs even when username matches a manifest folder
+const extResolved = resolveChaptersForConfig(
+  {
+    person: { username: 'butterfly_hashira' },
+    photos: [
+      { id: 'ext1', src: 'https://example.com/photo.jpg', label: '01', title: 'External', date: '2025' },
+    ],
+  },
+  manifest
+);
+assert.equal(extResolved.chapters.length, 1);
+assert.equal(extResolved.chapters[0].src, 'https://example.com/photo.jpg');
+assert.equal(extResolved.chapters[0].title, 'External');
+assert.equal(extResolved.chapters[0].date, '2025');
+
+// validateEditableConfigJson rejects 1-char ascii.charset, invalid #fff/named gradientStops, and preserves title/date
+assert.equal(
+  validateEditableConfigJson(
+    JSON.stringify({ person: {}, photos: [], ascii: { charset: '#' } }),
+    'demo1',
+    baseConfig,
+    manifest
+  ).ok,
+  false
+);
+assert.equal(
+  validateEditableConfigJson(
+    JSON.stringify({
+      person: {},
+      photos: [{ id: 'p1', src: 'https://example.com/a.jpg', gradientStops: ['#fff', '#ffa6c1', '#bdb2ff'] }],
+    }),
+    'demo1',
+    baseConfig,
+    manifest
+  ).ok,
+  false
+);
+assert.equal(
+  validateEditableConfigJson(
+    JSON.stringify({
+      person: {},
+      photos: [],
+      ascii: { gradientTint: { stops: ['red', '#ffa6c1', '#bdb2ff'] } },
+    }),
+    'demo1',
+    baseConfig,
+    manifest
+  ).ok,
+  false
+);
+const titleDateCheck = validateEditableConfigJson(
+  JSON.stringify({
+    person: {},
+    photos: [
+      {
+        id: 'p1',
+        src: 'https://example.com/a.jpg',
+        label: '01 / 01',
+        title: 'Custom Title',
+        date: 'Jan 2026',
+        gradientStops: ['#ffd6a5', '#ffa6c1', '#bdb2ff'],
+      },
+    ],
+  }),
+  'demo1',
+  baseConfig,
+  manifest
+);
+assert.equal(titleDateCheck.ok, true);
+assert.equal(titleDateCheck.config.photos[0].title, 'Custom Title');
+assert.equal(titleDateCheck.config.photos[0].date, 'Jan 2026');
+
+// isAuthorizedEditorEmail backwards-compat and emailVerified guard
+assert.equal(isAuthorizedEditorEmail('makodehrushikesh@gmail.com'), true);
+assert.equal(isAuthorizedEditorEmail('makodehrushikesh@gmail.com', false), false);
+assert.equal(isAuthorizedEditorEmail('makodehrushikesh@gmail.com', true), true);
 
 console.log(`CI_CHECKS_OK (${JS_FILES.length} scripts, 3 JSON files, route & config checks passed)`);

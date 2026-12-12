@@ -96,6 +96,7 @@ export class MemoryBookController {
     this.isAutoFlipping = false;
     this.flipTimer = null;
     this.fairyDelayTimer = null;
+    this.transitionTimers = new Set();
     this.renderToken = 0;
     this.imageUrls = new Map();
     this.glitterBurst = null;
@@ -149,8 +150,9 @@ export class MemoryBookController {
     this.musicControlsEl.append(this.musicToggleBtn, this.musicLabelEl, this.musicNextBtn);
     centerMeta.append(this.counterEl, this.musicControlsEl);
 
-    this.autoBtn = createEl('button', 'mb-pill-btn', 'Pause Flip');
+    this.autoBtn = createEl('button', 'mb-pill-btn', 'Auto Flip');
     this.autoBtn.type = 'button';
+    this.autoBtn.setAttribute('aria-pressed', 'false');
     this.autoBtn.addEventListener('click', () => {
       if (this.isAutoFlipping) {
         this.stopAutoFlip();
@@ -184,11 +186,13 @@ export class MemoryBookController {
     this.nextBtn.addEventListener('click', () => this.goToPage(this.activeIndex + 1, true));
 
     nav.append(this.prevBtn, this.dotsEl, this.nextBtn);
+    const shell = createEl('div', 'mb-shell');
+    shell.append(topBar, this.stageEl, nav);
     const glitterCanvas = createEl('canvas', 'mb-glitter-canvas');
     glitterCanvas.setAttribute('aria-hidden', 'true');
     const fairyCanvas = createEl('canvas', 'mb-fairy-canvas');
     fairyCanvas.setAttribute('aria-hidden', 'true');
-    this.overlayEl.append(topBar, this.stageEl, nav, glitterCanvas, fairyCanvas);
+    this.overlayEl.append(shell, glitterCanvas, fairyCanvas);
     this.glitterBurst = new BookGlitterBurst({
       canvas: glitterCanvas,
       reducedMotion: this.reducedMotion,
@@ -200,19 +204,42 @@ export class MemoryBookController {
     });
 
     let startX = 0;
+    let startY = 0;
+    let startTime = 0;
+    let multiTouch = false;
     this.stageEl.addEventListener(
       'touchstart',
       (e) => {
-        if (e.touches.length === 1) startX = e.touches[0].clientX;
+        if (e.touches.length !== 1) {
+          multiTouch = true;
+          return;
+        }
+        multiTouch = false;
+        startX = e.touches[0].clientX;
+        startY = e.touches[0].clientY;
+        startTime = performance.now();
+      },
+      { passive: true }
+    );
+    this.stageEl.addEventListener(
+      'touchmove',
+      (e) => {
+        if (e.touches.length > 1) {
+          multiTouch = true;
+        }
       },
       { passive: true }
     );
     this.stageEl.addEventListener(
       'touchend',
       (e) => {
-        if (!e.changedTouches.length) return;
+        if (multiTouch || !e.changedTouches.length) return;
+        const elapsed = performance.now() - startTime;
+        if (elapsed > 450) return;
+
         const dx = e.changedTouches[0].clientX - startX;
-        if (Math.abs(dx) > 50) {
+        const dy = e.changedTouches[0].clientY - startY;
+        if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.35) {
           this.goToPage(this.activeIndex + (dx < 0 ? 1 : -1), true);
         }
       },
@@ -270,26 +297,32 @@ export class MemoryBookController {
       const token = options.token;
       const delayMs = options.delayMs || 0;
       if (photoData) {
-        this.resolveSrcForChapter(photoData).then((src) => {
-          if (!src || !this.isOpen || token !== this.renderToken) return;
-          const runReveal = () => {
-            if (!this.isOpen || token !== this.renderToken) return;
-            this.fairyPuzzle.revealPhoto({
-              puzzleCanvas,
-              imageSrc: src,
-              pieceCount: resolvePuzzlePieceCount(mb.puzzlePieces, mb.fairyCount),
-              fairyCount: normalizeFairyCount(mb.fairyCount),
-              fairySpeed: normalizeFairySpeed(mb.fairySpeed),
-              fairySize: Number(mb.fairySize) || 92,
-              seed: (options.pageIndex || 0) + 1,
-            });
-          };
-          if (delayMs > 0) {
-            this.fairyDelayTimer = window.setTimeout(runReveal, delayMs);
-          } else {
-            runReveal();
-          }
-        });
+        this.resolveSrcForChapter(photoData)
+          .then((src) => {
+            if (!src || !this.isOpen || token !== this.renderToken) return;
+            const runReveal = () => {
+              if (!this.isOpen || token !== this.renderToken) return;
+              this.fairyPuzzle.revealPhoto({
+                puzzleCanvas,
+                imageSrc: src,
+                pieceCount: resolvePuzzlePieceCount(mb.puzzlePieces, mb.fairyCount),
+                fairyCount: normalizeFairyCount(mb.fairyCount),
+                fairySpeed: normalizeFairySpeed(mb.fairySpeed),
+                fairySize: Number(mb.fairySize) || 92,
+                seed: (options.pageIndex || 0) + 1,
+              });
+            };
+            const remainingMs =
+              typeof options.settleAt === 'number'
+                ? Math.max(0, options.settleAt - performance.now())
+                : delayMs;
+            if (remainingMs > 0) {
+              this.fairyDelayTimer = window.setTimeout(runReveal, remainingMs);
+            } else {
+              runReveal();
+            }
+          })
+          .catch(() => {});
       }
       return frame;
     }
@@ -298,12 +331,23 @@ export class MemoryBookController {
     img.alt = fallbackText;
     inner.appendChild(img);
 
+    const token = options.token;
     if (photoData) {
-      this.resolveSrcForChapter(photoData).then((src) => {
-        if (src) img.src = src;
-      });
+      this.resolveSrcForChapter(photoData)
+        .then((src) => {
+          if (!src || (token !== undefined && token !== this.renderToken)) return;
+          img.src = src;
+        })
+        .catch(() => {});
     }
     return frame;
+  }
+
+  clearTransitionTimers() {
+    for (const timer of this.transitionTimers) {
+      window.clearTimeout(timer);
+    }
+    this.transitionTimers.clear();
   }
 
   renderPage(index, direction = 'next', prevIndex = index) {
@@ -313,6 +357,7 @@ export class MemoryBookController {
 
     this.renderToken += 1;
     const activeToken = this.renderToken;
+    this.clearTransitionTimers();
     if (this.fairyDelayTimer !== null) {
       window.clearTimeout(this.fairyDelayTimer);
       this.fairyDelayTimer = null;
@@ -320,7 +365,15 @@ export class MemoryBookController {
     if (this.fairyPuzzle) {
       this.fairyPuzzle.stop();
     }
-    const settleDelay = direction === 'none' ? 90 : 340;
+
+    this.pageHostEl
+      .querySelectorAll('.mb-book-card--leaving')
+      .forEach((stale) => stale.remove());
+
+    const prevCard = this.pageHostEl.querySelector('.mb-book-card:not(.mb-book-card--leaving)');
+    const willFlip = Boolean(prevCard && !this.reducedMotion && direction !== 'none');
+    const settleDelay = willFlip ? 820 : 90;
+    const settleAt = performance.now() + settleDelay;
 
     const card = createEl('article', `mb-book-card mb-book-card--${page.type}`);
 
@@ -362,6 +415,7 @@ export class MemoryBookController {
           animatePuzzle: this.isOpen,
           token: activeToken,
           delayMs: settleDelay,
+          settleAt,
           pageIndex: index,
         }),
         createSvgMarkup(FLOWER_SVG)
@@ -380,9 +434,17 @@ export class MemoryBookController {
       const tag = createEl('span', 'mb-memory-tag', page.memoryTag);
       const title = createEl('h3', 'mb-memory-title', page.title);
       const caption = createEl('p', 'mb-memory-caption', page.caption);
-      const dateRow = createEl('p', 'mb-memory-date');
-      dateRow.textContent = page.dateLabel ? `Date: ${page.dateLabel}` : 'Date: ____________';
-      leftCol.append(tag, title, caption, dateRow);
+      leftCol.append(tag, title, caption);
+
+      const labelText = typeof page.label === 'string' ? page.label.trim() : '';
+      if (labelText) {
+        leftCol.appendChild(createEl('p', 'mb-memory-label', labelText));
+      }
+
+      const dateText = typeof page.dateLabel === 'string' ? page.dateLabel.trim() : '';
+      if (dateText) {
+        leftCol.appendChild(createEl('p', 'mb-memory-date', `Date: ${dateText}`));
+      }
 
       const rightCol = createEl('div', 'mb-memory-media');
       rightCol.appendChild(
@@ -390,6 +452,7 @@ export class MemoryBookController {
           animatePuzzle: this.isOpen,
           token: activeToken,
           delayMs: settleDelay,
+          settleAt,
           pageIndex: index,
         })
       );
@@ -418,12 +481,7 @@ export class MemoryBookController {
       card.append(crest, footerActions);
     }
 
-    this.pageHostEl
-      .querySelectorAll('.mb-book-card--leaving')
-      .forEach((stale) => stale.remove());
-
-    const prevCard = this.pageHostEl.querySelector('.mb-book-card:not(.mb-book-card--leaving)');
-    if (prevCard && !this.reducedMotion && direction !== 'none') {
+    if (willFlip) {
       prevCard.classList.remove(
         'is-underneath',
         'is-underneath-out',
@@ -450,11 +508,37 @@ export class MemoryBookController {
         });
       }
 
-      const cleanup = () => {
+      let prevTimer = null;
+      const cleanupPrev = () => {
+        if (prevTimer !== null) {
+          window.clearTimeout(prevTimer);
+          this.transitionTimers.delete(prevTimer);
+          prevTimer = null;
+        }
         if (prevCard.parentNode) prevCard.remove();
       };
-      prevCard.addEventListener('animationend', cleanup, { once: true });
-      window.setTimeout(cleanup, 950);
+      prevCard.addEventListener('animationend', cleanupPrev, { once: true });
+      prevTimer = window.setTimeout(cleanupPrev, 950);
+      this.transitionTimers.add(prevTimer);
+
+      let cardTimer = null;
+      const cleanupCardClasses = () => {
+        if (cardTimer !== null) {
+          window.clearTimeout(cardTimer);
+          this.transitionTimers.delete(cardTimer);
+          cardTimer = null;
+        }
+        card.classList.remove(
+          'is-underneath',
+          'is-underneath-out',
+          'is-turning-in-prev',
+          'is-turning-out-next'
+        );
+      };
+      card.addEventListener('animationend', cleanupCardClasses, { once: true });
+      cardTimer = window.setTimeout(cleanupCardClasses, 850);
+      this.transitionTimers.add(cardTimer);
+
       this.pageHostEl.appendChild(card);
     } else {
       this.pageHostEl.innerHTML = '';
@@ -500,7 +584,7 @@ export class MemoryBookController {
     ) {
       const pieces = resolvePuzzlePieceCount(mb.puzzlePieces, mb.fairyCount);
       const timing = this.fairyPuzzle.computeTiming(pieces, normalizeFairySpeed(mb.fairySpeed));
-      const puzzleHoldMs = Math.round(timing.totalAnimSec * 1000) + 1100;
+      const puzzleHoldMs = Math.round(timing.totalAnimSec * 1000) + 1350;
       return Math.max(baseMs, puzzleHoldMs);
     }
     return baseMs;
@@ -512,12 +596,18 @@ export class MemoryBookController {
       this.flipTimer = null;
     }
     if (!this.isAutoFlipping) return;
+    if (this.activeIndex >= this.pages.length - 1) {
+      this.stopAutoFlip();
+      return;
+    }
     const waitMs = this.getPageWaitMs(this.pages[this.activeIndex]);
     this.flipTimer = window.setTimeout(() => {
       if (!this.isAutoFlipping) return;
       if (this.activeIndex < this.pages.length - 1) {
         this.goToPage(this.activeIndex + 1, false);
-        this.scheduleNextFlip();
+        if (this.isAutoFlipping) {
+          this.scheduleNextFlip();
+        }
       } else {
         this.stopAutoFlip();
       }
@@ -532,15 +622,16 @@ export class MemoryBookController {
     this.activeIndex = clamped;
     this.renderPage(clamped, direction, prevIndex);
 
-    if (userInitiated && this.isAutoFlipping) {
+    if (clamped >= this.pages.length - 1) {
+      this.stopAutoFlip();
+    } else if (userInitiated && this.isAutoFlipping) {
       this.scheduleNextFlip();
     }
   }
 
   startAutoFlip() {
     this.stopAutoFlip();
-    if (this.reducedMotion) {
-      this.autoBtn.textContent = 'Auto Flip';
+    if (this.reducedMotion || this.activeIndex >= this.pages.length - 1) {
       return;
     }
     this.isAutoFlipping = true;
@@ -574,16 +665,33 @@ export class MemoryBookController {
     const mb = (this.config && this.config.memoryBook) || {};
     if (mb.autoPlayPages !== false && !this.reducedMotion) {
       this.startAutoFlip();
+    } else {
+      this.stopAutoFlip();
     }
   }
 
   close() {
     if (!this.overlayEl || !this.isOpen) return;
     this.isOpen = false;
+    this.renderToken += 1;
     this.stopAutoFlip();
+    this.clearTransitionTimers();
     if (this.fairyDelayTimer !== null) {
       window.clearTimeout(this.fairyDelayTimer);
       this.fairyDelayTimer = null;
+    }
+    if (this.pageHostEl) {
+      this.pageHostEl
+        .querySelectorAll('.mb-book-card--leaving')
+        .forEach((stale) => stale.remove());
+      this.pageHostEl.querySelectorAll('.mb-book-card').forEach((card) => {
+        card.classList.remove(
+          'is-underneath',
+          'is-underneath-out',
+          'is-turning-in-prev',
+          'is-turning-out-next'
+        );
+      });
     }
     if (this.fairyPuzzle) {
       this.fairyPuzzle.stop();

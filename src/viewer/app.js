@@ -40,7 +40,7 @@ const popperLeftEl = document.getElementById('popper-left');
 const popperRightEl = document.getElementById('popper-right');
 const confettiCanvasEl = document.getElementById('confetti-canvas');
 
-const canvas = document.getElementById('ascii-canvas');
+let canvas = document.getElementById('ascii-canvas');
 const heartsCanvasEl = document.getElementById('hearts-canvas');
 const portraitWrap = document.querySelector('.portrait-wrap');
 const mobileSwipeHintEl = document.getElementById('mobile-swipe-hint');
@@ -92,10 +92,31 @@ const letterQuill = new LetterQuillController({
 });
 
 const imageCache = new Map();
+const inFlightLoads = new Map();
 let activeIndex = 0;
+let navToken = 0;
 let autoTimer = null;
 let isAutoPlaying = false;
 let swapTimer = null;
+
+function hideIntroOverlay({ focusStage = false } = {}) {
+  if (!introOverlay) return;
+  if (introOverlay.contains(document.activeElement) && document.activeElement instanceof HTMLElement) {
+    document.activeElement.blur();
+  }
+  introOverlay.classList.add('is-hidden');
+  introOverlay.setAttribute('aria-hidden', 'true');
+  introOverlay.inert = true;
+  if (stageEl) {
+    stageEl.inert = false;
+    if (focusStage) {
+      if (!stageEl.hasAttribute('tabindex')) {
+        stageEl.setAttribute('tabindex', '-1');
+      }
+      stageEl.focus({ preventScroll: true });
+    }
+  }
+}
 
 function applyPersonCopy(cfg) {
   const person = cfg.person || {};
@@ -171,29 +192,39 @@ function getChapterCacheKey(chapter) {
   return chapter.uploadId ? `upload:${chapter.uploadId}` : chapter.src;
 }
 
-async function loadChapterImage(chapter, routeId) {
+function loadChapterImage(chapter, routeId) {
   const cacheKey = getChapterCacheKey(chapter);
   if (imageCache.has(cacheKey)) {
-    return imageCache.get(cacheKey);
+    return Promise.resolve(imageCache.get(cacheKey));
+  }
+  if (inFlightLoads.has(cacheKey)) {
+    return inFlightLoads.get(cacheKey);
   }
 
-  let resolvedSrc = chapter.src;
-  if (chapter.uploadId) {
-    resolvedSrc = await fetchUploadedPhoto(routeId, chapter.uploadId);
-    if (!resolvedSrc) {
-      throw new Error(`Uploaded photo not found (${chapter.uploadId})`);
+  const promise = (async () => {
+    let resolvedSrc = chapter.src;
+    if (chapter.uploadId) {
+      resolvedSrc = await fetchUploadedPhoto(routeId, chapter.uploadId);
+      if (!resolvedSrc) {
+        throw new Error(`Uploaded photo not found (${chapter.uploadId})`);
+      }
     }
-  }
 
-  const img = await new Promise((resolve, reject) => {
-    const el = new Image();
-    el.onload = () => resolve(el);
-    el.onerror = () => reject(new Error(`Unable to load photo at ${resolvedSrc}`));
-    el.src = resolvedSrc;
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error(`Unable to load photo at ${resolvedSrc}`));
+      el.src = resolvedSrc;
+    });
+
+    imageCache.set(cacheKey, img);
+    return img;
+  })().finally(() => {
+    inFlightLoads.delete(cacheKey);
   });
 
-  imageCache.set(cacheKey, img);
-  return img;
+  inFlightLoads.set(cacheKey, promise);
+  return promise;
 }
 
 function updateChapterUI(chapter, immediate) {
@@ -217,10 +248,14 @@ function updateChapterUI(chapter, immediate) {
     chapterLiveEl.textContent = details ? `Memory ${pos}: ${details}` : `Memory ${pos}`;
   }
 
+  window.clearTimeout(swapTimer);
+
   const setCopy = () => {
     chapterLabelEl.textContent = chapter.label || '';
+    chapterLabelEl.title = chapter.label || '';
     chapterLabelEl.hidden = !chapter.label;
     chapterCaptionEl.textContent = chapter.caption || '';
+    chapterCaptionEl.title = chapter.caption || '';
     chapterCaptionEl.hidden = !chapter.caption;
     chapterTextEl.classList.remove('is-swapping');
   };
@@ -230,9 +265,8 @@ function updateChapterUI(chapter, immediate) {
     return;
   }
 
-  window.clearTimeout(swapTimer);
   chapterTextEl.classList.add('is-swapping');
-  swapTimer = window.setTimeout(setCopy, 180);
+  swapTimer = window.setTimeout(setCopy, 340);
 }
 
 function buildDots(chapters, onSelect) {
@@ -302,13 +336,23 @@ function bindSwipeToSwap(targetEl, onNext, onPrev) {
 }
 
 function showWishNotFound() {
-  introOverlay.classList.add('is-hidden');
-  introOverlay.setAttribute('aria-hidden', 'true');
+  hideIntroOverlay();
   balloonBarEl.hidden = true;
   popperLeftEl.hidden = true;
   popperRightEl.hidden = true;
   chapterPanelEl.hidden = true;
   personalNoteEl.hidden = true;
+  if (portraitWrap) {
+    portraitWrap.hidden = true;
+    portraitWrap.style.display = 'none';
+  }
+  if (letterHandEl) letterHandEl.hidden = true;
+  if (letterReplayBtn) letterReplayBtn.hidden = true;
+  if (mobileSwipeHintEl) mobileSwipeHintEl.hidden = true;
+  if (letterScrollEl) {
+    letterScrollEl.setAttribute('data-style', 'minimal');
+    letterScrollEl.hidden = false;
+  }
 
   eyebrowEl.textContent = '404';
   eyebrowEl.hidden = false;
@@ -418,7 +462,7 @@ async function init() {
 
   const { username, chapters } = resolveChaptersForConfig(cfg, manifest);
   if (!chapters.length) {
-    introOverlay.classList.add('is-hidden');
+    hideIntroOverlay();
     showStatus(
       username
         ? `No photos found for "${username}". Configure photos or visit /configs/${id}.`
@@ -436,6 +480,12 @@ async function init() {
   });
 
   if (!cloth.isActive()) {
+    if (canvas && !canvas.getContext('2d')) {
+      const freshCanvas = canvas.cloneNode(false);
+      canvas.replaceWith(freshCanvas);
+      canvas = freshCanvas;
+      pandas.anchorElement = canvas;
+    }
     canvas.style.cursor = 'default';
   }
 
@@ -461,6 +511,7 @@ async function init() {
   const bookMusicMode = memoryBookCfg.musicMode === 'best_song' ? 'best_song' : 'playlist';
   const viewedSlides = new Set([0]);
   let bookAutoTriggered = false;
+  let wasAutoPlayingBeforeBook = false;
   let singleSlideBookTimer = null;
   let memoryBook = null;
 
@@ -480,6 +531,7 @@ async function init() {
   async function openMemoryBookFinale() {
     if (!memoryBook || memoryBook.isOpen) return;
     bookAutoTriggered = true;
+    wasAutoPlayingBeforeBook = isAutoPlaying;
     if (singleSlideBookTimer !== null) {
       window.clearTimeout(singleSlideBookTimer);
       singleSlideBookTimer = null;
@@ -500,9 +552,14 @@ async function init() {
 
     if (player && resolvedMusic.tracks.length > 0) {
       const len = resolvedMusic.tracks.length;
-      const startIdx = ((Number(memoryBookCfg.bestSongTrackIndex) || 0) % len + len) % len;
+      const configuredBestIdx = Number(memoryBookCfg.bestSongTrackIndex) || 0;
+      const startIdx = ((configuredBestIdx % len) + len) % len;
       const loopSingle = bookMusicMode === 'best_song';
-      player.playTrackAt(startIdx, { fullSong: true, loop: loopSingle }).catch(() => {});
+      if (bookMusicMode === 'playlist' && player.isPlaying && (startIdx === 0 || activeIndex > 0)) {
+        player.setClipMode({ fullSong: true, loop: false });
+      } else {
+        player.playTrackAt(startIdx, { fullSong: true, loop: loopSingle }).catch(() => {});
+      }
     }
   }
 
@@ -538,9 +595,10 @@ async function init() {
         if (player) {
           player.restoreClipPlayback();
         }
-        if (hasMultiple && (!cfg.slideshow || cfg.slideshow.startAutoPlay !== false)) {
+        if (hasMultiple && wasAutoPlayingBeforeBook) {
           startAutoPlay();
         }
+        wasAutoPlayingBeforeBook = false;
       },
     });
   }
@@ -559,9 +617,11 @@ async function init() {
       startAutoPlay();
     }
 
+    const token = ++navToken;
     const chapter = chapters[wrapped];
     try {
       const img = await loadChapterImage(chapter, id);
+      if (token !== navToken) return;
       hideStatus();
       activeIndex = wrapped;
       viewedSlides.add(wrapped);
@@ -576,17 +636,17 @@ async function init() {
       celebration.celebrateChapterChange(chapter.gradientStops);
       hearts.applyPalette(chapter.gradientStops);
     } catch {
+      if (token !== navToken) return;
+      activeIndex = wrapped;
+      viewedSlides.add(wrapped);
+      updateChapterUI(chapter, false);
       showStatus(`Could not load photo: ${chapter.label || chapter.src}`);
     }
   }
 
   onSongTrackChanged = () => {
     if (memoryBook && memoryBook.isOpen) return;
-    if (!hasMultiple) {
-      celebration.popPartyPoppers();
-    } else if (!isAutoPlaying) {
-      goToChapter(activeIndex + 1, false);
-    }
+    celebration.popPartyPoppers();
   };
 
   function startAutoPlay() {
@@ -645,24 +705,39 @@ async function init() {
         goToChapter(activeIndex - 1, true);
       }
     );
+  }
 
-    window.addEventListener('keydown', (event) => {
-      if (!introOverlay.classList.contains('is-hidden')) return;
-      const tag = event.target && event.target.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (memoryBook && memoryBook.isOpen) {
-        if (event.key === 'ArrowRight') memoryBook.goToPage(memoryBook.activeIndex + 1, true);
-        else if (event.key === 'ArrowLeft') memoryBook.goToPage(memoryBook.activeIndex - 1, true);
-        else if (event.key === 'Escape') memoryBook.close();
-        return;
-      }
+  window.addEventListener('keydown', (event) => {
+    if (!introOverlay.classList.contains('is-hidden')) return;
+    const tryDrawerEl = document.getElementById('try-drawer');
+    if (tryDrawerEl && !tryDrawerEl.hidden) return;
+    const target = event.target;
+    const tag = target && target.tagName;
+    if (
+      tag === 'INPUT' ||
+      tag === 'TEXTAREA' ||
+      tag === 'SELECT' ||
+      (target && target.isContentEditable)
+    ) {
+      return;
+    }
+    if (memoryBook && memoryBook.isOpen) {
+      if (event.key === 'ArrowRight') memoryBook.goToPage(memoryBook.activeIndex + 1, true);
+      else if (event.key === 'ArrowLeft') memoryBook.goToPage(memoryBook.activeIndex - 1, true);
+      else if (event.key === 'Escape') memoryBook.close();
+      return;
+    }
+    if (target && target.closest && target.closest('#try-drawer, [role="dialog"], [aria-modal="true"]')) {
+      return;
+    }
+    if (hasMultiple) {
       if (event.key === 'ArrowRight') {
         goToChapter(activeIndex + 1, true);
       } else if (event.key === 'ArrowLeft') {
         goToChapter(activeIndex - 1, true);
       }
-    });
-  }
+    }
+  });
 
   const firstChapter = chapters[0];
   applyAmbientPalette(firstChapter, cfg);
@@ -677,7 +752,8 @@ async function init() {
       await document.fonts.ready.catch(() => {});
     }
   } catch (error) {
-    introOverlay.classList.add('is-hidden');
+    hideIntroOverlay();
+    if (mobileSwipeHintEl) mobileSwipeHintEl.hidden = true;
     const isSecurityError = error && error.name === 'SecurityError';
     showStatus(
       isSecurityError
@@ -686,6 +762,14 @@ async function init() {
     );
     revealMessage();
     return;
+  }
+
+  if (stageEl) {
+    stageEl.inert = true;
+  }
+  if (introOverlay) {
+    introOverlay.inert = false;
+    introOverlay.setAttribute('aria-hidden', 'false');
   }
 
   if (typeof cfg.ascii.glowAlpha === 'number' && cfg.ascii.glowAlpha > 0) {
@@ -707,15 +791,21 @@ async function init() {
   });
 
   let surpriseOpened = false;
-  const openSurprise = () => {
+  const openSurprise = ({ focusStage = true } = {}) => {
     if (surpriseOpened) return;
     surpriseOpened = true;
 
-    introOverlay.classList.add('is-hidden');
-    introOverlay.setAttribute('aria-hidden', 'true');
+    hideIntroOverlay({ focusStage });
 
     if (player) {
-      player.play().catch(() => {});
+      player
+        .play()
+        .then((started) => {
+          if (!started && !player.userPaused && !player.isPlaying) {
+            player.bindFirstGesture('#try-drawer, #music-bar');
+          }
+        })
+        .catch(() => {});
     }
 
     pandas.start();
@@ -734,10 +824,19 @@ async function init() {
 
     if (hasMultiple && (!cfg.slideshow || cfg.slideshow.startAutoPlay !== false)) {
       startAutoPlay();
-    } else if (!hasMultiple && memoryBook && memoryBookEnabled && !bookAutoTriggered) {
+    } else if (
+      !hasMultiple &&
+      memoryBook &&
+      memoryBookEnabled &&
+      !bookAutoTriggered &&
+      (!cfg.slideshow || cfg.slideshow.startAutoPlay !== false)
+    ) {
+      const revealDelay = Number.isFinite(Number(cfg.photoReveal && cfg.photoReveal.delayMs))
+        ? Number(cfg.photoReveal.delayMs)
+        : 2000;
       const waitMs = Math.max(
         normalizeSlideChangeMs(cfg.slideshow && cfg.slideshow.autoPlayMs),
-        ((cfg.photoReveal && cfg.photoReveal.delayMs) || 2000) + 2500
+        revealDelay + 2500
       );
       singleSlideBookTimer = window.setTimeout(() => {
         openMemoryBookFinale();
@@ -745,11 +844,21 @@ async function init() {
     }
   };
 
-  btnOpenSurprise.addEventListener('click', openSurprise);
+  btnOpenSurprise.addEventListener('click', () => openSurprise());
   window.addEventListener('keydown', (event) => {
-    const tag = event.target && event.target.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-    if (!surpriseOpened && (event.key === 'Enter' || event.key === ' ')) {
+    if (surpriseOpened) return;
+    const target = event.target;
+    const tag = target && target.tagName;
+    if (
+      tag === 'INPUT' ||
+      tag === 'TEXTAREA' ||
+      tag === 'SELECT' ||
+      (target && target.isContentEditable) ||
+      (target && target.closest && target.closest('button, a, #try-drawer'))
+    ) {
+      return;
+    }
+    if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       openSurprise();
     }
@@ -762,7 +871,7 @@ async function init() {
       baseConfig,
       manifest,
       musicManifest,
-      onBeforeOpenFromIntro: openSurprise,
+      onBeforeOpenFromIntro: () => openSurprise({ focusStage: false }),
     });
 
     window.addEventListener('hashchange', () => {
@@ -775,6 +884,9 @@ async function init() {
       if (window.sessionStorage.getItem(CLIENT_AUTO_OPEN_KEY) === '1') {
         window.sessionStorage.removeItem(CLIENT_AUTO_OPEN_KEY);
         openSurprise();
+        if (player) {
+          player.bindFirstGesture('#try-drawer, #music-bar');
+        }
       }
     } catch {
       // Ignore storage errors
