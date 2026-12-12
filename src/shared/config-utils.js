@@ -99,6 +99,12 @@ export function normalizeFairySpeed(val) {
   return Math.min(3, Math.max(0.4, Math.round(num * 100) / 100));
 }
 
+export function normalizeBeatSensitivity(val) {
+  const clean = String(val || 'medium').trim().toLowerCase();
+  if (clean === 'low' || clean === 'high') return clean;
+  return 'medium';
+}
+
 export function buildMemoryBookPages(chapters, cfg) {
   const photos = Array.isArray(chapters) ? chapters : [];
   const mb = (cfg && cfg.memoryBook) || {};
@@ -561,6 +567,8 @@ export function buildDefaultConfigForId(id, baseConfig, manifest) {
     balloonsEnabled: true,
     confettiOnPhotoChange: true,
     heartsEnabled: true,
+    beatSyncEnabled: true,
+    beatSensitivity: 'medium',
     ...(cloned.celebration || {}),
   };
 
@@ -787,6 +795,8 @@ export function encodeShareConfig(configObj) {
       be: celebration.balloonsEnabled !== false,
       ce: celebration.confettiOnPhotoChange !== false,
       he: celebration.heartsEnabled !== false,
+      se: celebration.beatSyncEnabled !== false,
+      ss: normalizeBeatSensitivity(celebration.beatSensitivity),
       pe: pandas.enabled !== false,
       pp: ['both', 'dancing_panda', 'purple_butterfly'].includes(pandas.spritePreset)
         ? pandas.spritePreset
@@ -869,6 +879,8 @@ export function decodeShareConfig(hashOrToken) {
         balloonsEnabled: o.be !== false,
         confettiOnPhotoChange: o.ce !== false,
         heartsEnabled: o.he !== false,
+        beatSyncEnabled: o.se !== false,
+        beatSensitivity: normalizeBeatSensitivity(o.ss),
       },
       pandas: {
         enabled: o.pe !== false,
@@ -1047,6 +1059,8 @@ export function serializeConfigForFirestore(configObj, id, user) {
       balloonsEnabled: celebration.balloonsEnabled !== false,
       confettiOnPhotoChange: celebration.confettiOnPhotoChange !== false,
       heartsEnabled: celebration.heartsEnabled !== false,
+      beatSyncEnabled: celebration.beatSyncEnabled !== false,
+      beatSensitivity: normalizeBeatSensitivity(celebration.beatSensitivity),
     },
     pandas: {
       enabled: pandas.enabled !== false,
@@ -1328,6 +1342,21 @@ export function validateEditableConfigJson(rawText, id, baseConfig, manifest) {
             );
           }
         });
+      }
+    }
+  }
+
+  if (isPlainObject(parsed.celebration)) {
+    if (
+      'beatSyncEnabled' in parsed.celebration &&
+      typeof parsed.celebration.beatSyncEnabled !== 'boolean'
+    ) {
+      errors.push('"celebration.beatSyncEnabled" must be a boolean (true or false).');
+    }
+    if ('beatSensitivity' in parsed.celebration) {
+      const bs = parsed.celebration.beatSensitivity;
+      if (typeof bs !== 'string' || !['low', 'medium', 'high'].includes(bs)) {
+        errors.push('"celebration.beatSensitivity" must be "low", "medium", or "high".');
       }
     }
   }

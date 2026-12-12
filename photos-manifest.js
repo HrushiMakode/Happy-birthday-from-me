@@ -16,28 +16,28 @@ window.PHOTO_MANIFEST = {
 window.MUSIC_MANIFEST = {
   "categories": {
     "crush": [
-      "crush/01_you_are_the_reason.mp3",
-      "crush/02_All_I_dream_of_your_eyes.mp3",
-      "crush/03_Dilruba_Dilnasheen.mp3",
+      "crush/01_Dooron_Dooron.mp3",
+      "crush/02_Unki_Tareef_Mein_Kahein_Kya.mp3",
+      "crush/03_Finding_Her.mp3",
       "crush/04_bairan.mp3",
-      "crush/05_tu_chahiye_.mp3",
-      "crush/06_Unki Tareef Mein Kahein Kya.mp3"
+      "crush/05_Dilruba_Dilnasheen.mp3",
+      "crush/06_All_I_dream_of_your_eyes.mp3",
+      "crush/07_tu_chahiye.mp3"
     ],
     "friend": [
       "friend/01_Happy_Birthday_to_you.mp3",
       "friend/02_bar_bar_din_ye_aaye.mp3",
       "friend/03_Ye Jawani Teri  Dance  Shorts  Nachle ve #dance #shorts - Nachle Ve.mp3"
-    ],
-    "maa": [],
-    "paa": []
+    ]
   },
   "all": [
-    "crush/01_you_are_the_reason.mp3",
-    "crush/02_All_I_dream_of_your_eyes.mp3",
-    "crush/03_Dilruba_Dilnasheen.mp3",
+    "crush/01_Dooron_Dooron.mp3",
+    "crush/02_Unki_Tareef_Mein_Kahein_Kya.mp3",
+    "crush/03_Finding_Her.mp3",
     "crush/04_bairan.mp3",
-    "crush/05_tu_chahiye_.mp3",
-    "crush/06_Unki Tareef Mein Kahein Kya.mp3",
+    "crush/05_Dilruba_Dilnasheen.mp3",
+    "crush/06_All_I_dream_of_your_eyes.mp3",
+    "crush/07_tu_chahiye.mp3",
     "friend/01_Happy_Birthday_to_you.mp3",
     "friend/02_bar_bar_din_ye_aaye.mp3",
     "friend/03_Ye Jawani Teri  Dance  Shorts  Nachle ve #dance #shorts - Nachle Ve.mp3"

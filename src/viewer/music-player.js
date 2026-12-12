@@ -42,6 +42,10 @@ export class MusicPlayer {
     this.advancingClip = false;
     this.consecutiveErrors = 0;
     this.playToken = 0;
+    this.audioCtx = null;
+    this.mediaSource = null;
+    this.analyser = null;
+    this.audioGraphFailed = false;
 
     this.audio = new Audio();
     this.audio.preload = 'metadata';
@@ -120,6 +124,41 @@ export class MusicPlayer {
     return this.tracks[this.currentIndex] || null;
   }
 
+  ensureAudioGraph() {
+    if (this.analyser) {
+      if (this.audioCtx && this.audioCtx.state === 'suspended') {
+        this.audioCtx.resume().catch(() => {});
+      }
+      return this.analyser;
+    }
+    if (this.audioGraphFailed || typeof window === 'undefined') return null;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) {
+      this.audioGraphFailed = true;
+      return null;
+    }
+    try {
+      this.audioCtx = new AudioCtx();
+      this.mediaSource = this.audioCtx.createMediaElementSource(this.audio);
+      this.analyser = this.audioCtx.createAnalyser();
+      this.analyser.fftSize = 1024;
+      this.analyser.smoothingTimeConstant = 0.65;
+      this.mediaSource.connect(this.analyser);
+      this.analyser.connect(this.audioCtx.destination);
+      if (this.audioCtx.state === 'suspended') {
+        this.audioCtx.resume().catch(() => {});
+      }
+      return this.analyser;
+    } catch {
+      this.audioGraphFailed = true;
+      return null;
+    }
+  }
+
+  getAnalyserNode() {
+    return this.analyser;
+  }
+
   emitState() {
     this.onChange({
       enabled: this.enabled,
@@ -175,6 +214,7 @@ export class MusicPlayer {
       this.audio.src = track.src;
     }
     const token = ++this.playToken;
+    this.ensureAudioGraph();
     try {
       await this.audio.play();
       this.consecutiveErrors = 0;

@@ -26,6 +26,7 @@ export class CelebrationController {
     balloonsEnabled = true,
     confettiEnabled = true,
     poppersEnabled = true,
+    beatSyncEnabled = true,
   }) {
     this.balloonBar = balloonBar;
     this.canvas = confettiCanvas;
@@ -36,6 +37,8 @@ export class CelebrationController {
     this.balloonsEnabled = Boolean(balloonsEnabled);
     this.confettiEnabled = Boolean(confettiEnabled);
     this.poppersEnabled = Boolean(poppersEnabled);
+    this.beatSyncEnabled = Boolean(beatSyncEnabled);
+    this.beatPopperSide = 'left';
 
     this.particles = [];
     this.rafId = null;
@@ -371,6 +374,49 @@ export class CelebrationController {
       this.popPartyPoppers();
       this.spawnTopShower(88);
       this.spawnGlitterShow(110);
+    }
+  }
+
+  triggerBeatReaction(kind = 'beat') {
+    if (this.reducedMotion || !this.beatSyncEnabled) return;
+
+    if (kind === 'drop') {
+      if (this.balloonsEnabled && this.balloons.length) {
+        const unpopped = this.balloons.filter((btn) => !btn.classList.contains('is-popped'));
+        unpopped.forEach((btn, idx) => {
+          if (idx === 0) {
+            this.popBalloon(btn, true);
+            return;
+          }
+          let timer = null;
+          let fired = false;
+          timer = window.setTimeout(() => {
+            fired = true;
+            if (timer !== null) this.respawnTimers.delete(timer);
+            this.popBalloon(btn, true);
+          }, idx * 45);
+          if (!fired) this.respawnTimers.add(timer);
+        });
+      }
+      this.popPartyPoppers();
+      return;
+    }
+
+    if (this.balloonsEnabled && this.balloons.length) {
+      const unpopped = this.balloons.filter((btn) => !btn.classList.contains('is-popped'));
+      if (unpopped.length) {
+        const target = unpopped[Math.floor(Math.random() * unpopped.length)];
+        this.popBalloon(target, true);
+      }
+    }
+
+    if (this.poppersEnabled) {
+      const side = this.beatPopperSide;
+      const btn = side === 'left' ? this.popperLeft : this.popperRight;
+      if (btn) {
+        this.popPartyPopper(btn, side);
+      }
+      this.beatPopperSide = side === 'left' ? 'right' : 'left';
     }
   }
 

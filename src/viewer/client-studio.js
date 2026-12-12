@@ -6,6 +6,7 @@ import {
   formatTrackTitle,
   getMusicCategories,
   mergeClientDraftConfig,
+  normalizeBeatSensitivity,
   normalizeBookPageMs,
   normalizeFairyCount,
   normalizeFairySpeed,
@@ -138,6 +139,8 @@ export function initClientStudio({
   const optMusic = document.getElementById('try-opt-music');
   const optBalloons = document.getElementById('try-opt-balloons');
   const optConfetti = document.getElementById('try-opt-confetti');
+  const optBeatSync = document.getElementById('try-opt-beat-sync');
+  const beatSensitivitySelect = document.getElementById('try-beat-sensitivity');
   const optHearts = document.getElementById('try-opt-hearts');
   const optPandas = document.getElementById('try-opt-pandas');
   const optCloth = document.getElementById('try-opt-cloth');
@@ -371,6 +374,10 @@ export function initClientStudio({
     optMusic.checked = music.enabled !== false;
     optBalloons.checked = celebration.balloonsEnabled !== false;
     optConfetti.checked = celebration.confettiOnPhotoChange !== false;
+    if (optBeatSync) optBeatSync.checked = celebration.beatSyncEnabled !== false;
+    if (beatSensitivitySelect) {
+      beatSensitivitySelect.value = normalizeBeatSensitivity(celebration.beatSensitivity);
+    }
     optHearts.checked = celebration.heartsEnabled !== false;
     optPandas.checked = pandas.enabled !== false;
     optCloth.checked = cloth.enabled !== false;
@@ -432,6 +439,14 @@ export function initClientStudio({
         balloonsEnabled: optBalloons.checked,
         confettiOnPhotoChange: optConfetti.checked,
         heartsEnabled: optHearts.checked,
+        beatSyncEnabled: optBeatSync
+          ? optBeatSync.checked
+          : (activeConfig.celebration && activeConfig.celebration.beatSyncEnabled !== false) ?? true,
+        beatSensitivity: beatSensitivitySelect
+          ? normalizeBeatSensitivity(beatSensitivitySelect.value)
+          : normalizeBeatSensitivity(
+              activeConfig.celebration && activeConfig.celebration.beatSensitivity
+            ),
       },
       pandas: {
         enabled: optPandas.checked,

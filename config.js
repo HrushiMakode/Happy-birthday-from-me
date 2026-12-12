@@ -216,6 +216,8 @@ window.BIRTHDAY_CONFIG = {
     balloonsEnabled: true, // Floating balloons along the top edge
     confettiOnPhotoChange: true, // Pops balloons & showers confetti when switching photos
     heartsEnabled: true, // Little cute hearts falling softly over the portrait
+    beatSyncEnabled: true, // Pops balloons & party poppers on strong song beats / drops
+    beatSensitivity: 'medium', // 'low' | 'medium' | 'high'
   },
 
   pandas: {

@@ -4,9 +4,11 @@ Self-contained Canvas and DOM animation controllers instantiated by `src/viewer/
 
 ## Files
 
+- `beat-detector.js` — Exports `BeatDetector`, `analyzeSpectrumFrame`, `createBeatState`, and `SENSITIVITY_PRESETS`:
+  - Reads live Web Audio `AnalyserNode` bass/low-mid frequency bins, computes weighted energy & positive spectral flux against adaptive baselines, and emits `'beat'` (`450ms` cooldown) and `'drop'` (`2500ms` cooldown) events for `CelebrationController` and `MemoryBookController`.
 - `celebration.js` — Exports `CelebrationController`:
   - Renders top row of interactive floating `#balloon-bar` SVGs (pop individually or pop all together).
-  - Animates left/right corner party poppers (`#popper-left`, `#popper-right`) in lockstep with balloon confetti/glitter inside `celebrateChapterChange()` (or on manual click).
+  - Animates left/right corner party poppers (`#popper-left`, `#popper-right`) in lockstep with balloon confetti/glitter inside `celebrateChapterChange()` (or on manual click), plus `triggerBeatReaction(kind)` for beat-synced balloon/popper bursts.
   - Runs burst confetti and glitter particle physics on `#confetti-canvas`.
 - `dancing-pandas.js` — Exports `DancingPandasController`, `computeResponsiveBaseSize`, `computeViewportBounds`, and `getSpriteFrameRect`:
   - Reads sprite metadata from `window.SPRITE_MANIFEST` (defaulting `spritePreset: 'both'` to alternate `dancing_panda` and `purple_butterfly`).

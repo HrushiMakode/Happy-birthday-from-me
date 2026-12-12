@@ -17,6 +17,7 @@ const JS_FILES = [
   'src/viewer/letter-quill.js',
   'src/viewer/memory-book.js',
   'src/viewer/music-player.js',
+  'src/effects/beat-detector.js',
   'src/effects/book-glitter.js',
   'src/effects/celebration.js',
   'src/effects/dancing-pandas.js',
@@ -46,6 +47,7 @@ const musicManifest = globalThis.window.MUSIC_MANIFEST;
 const {
   parseRoute,
   isValidConfigId,
+  normalizeBeatSensitivity,
   normalizeBookPageMs,
   normalizeLetterHandSize,
   normalizeLetterStyle,
@@ -72,6 +74,9 @@ const { FairyPuzzleOrchestrator, generateAmoebaRegions } = await import(
 );
 const { MusicPlayer } = await import(
   path.join(ROOT_DIR, 'src/viewer/music-player.js')
+);
+const { BeatDetector, analyzeSpectrumFrame, createBeatState } = await import(
+  path.join(ROOT_DIR, 'src/effects/beat-detector.js')
 );
 
 assert.equal(parseRoute('/', '', baseConfig).isRoot, true);
@@ -449,5 +454,59 @@ assert.equal(titleDateCheck.config.photos[0].date, 'Jan 2026');
 assert.equal(isAuthorizedEditorEmail('makodehrushikesh@gmail.com'), true);
 assert.equal(isAuthorizedEditorEmail('makodehrushikesh@gmail.com', false), false);
 assert.equal(isAuthorizedEditorEmail('makodehrushikesh@gmail.com', true), true);
+
+// Beat-sync config normalization, share token, Firestore serialization & JSON validation
+assert.equal(normalizeBeatSensitivity('HIGH'), 'high');
+assert.equal(normalizeBeatSensitivity('invalid'), 'medium');
+assert.equal(showcase.celebration.beatSyncEnabled, true);
+assert.equal(showcase.celebration.beatSensitivity, 'medium');
+const beatShareTok = encodeShareConfig({
+  ...showcase,
+  celebration: { ...showcase.celebration, beatSyncEnabled: false, beatSensitivity: 'high' },
+});
+const decodedBeatShare = decodeShareConfig(`#c=${beatShareTok}`);
+assert.equal(decodedBeatShare.celebration.beatSyncEnabled, false);
+assert.equal(decodedBeatShare.celebration.beatSensitivity, 'high');
+const beatFsPayload = serializeConfigForFirestore(
+  {
+    ...showcase,
+    celebration: { ...showcase.celebration, beatSyncEnabled: false, beatSensitivity: 'low' },
+  },
+  'beat1',
+  { uid: 'u1' }
+);
+assert.equal(beatFsPayload.celebration.beatSyncEnabled, false);
+assert.equal(beatFsPayload.celebration.beatSensitivity, 'low');
+assert.equal(
+  validateEditableConfigJson(
+    JSON.stringify({ person: {}, photos: [], celebration: { beatSensitivity: 'extreme' } }),
+    'beat1',
+    baseConfig,
+    manifest
+  ).ok,
+  false
+);
+
+// BeatDetector adaptive DSP & cooldown checks
+const beatState = createBeatState();
+const grooveBins = new Uint8Array(512).fill(78);
+for (let f = 0; f < 16; f++) {
+  const res = analyzeSpectrumFrame(grooveBins, beatState, { nowMs: f * 16 });
+  assert.equal(res.kind, null);
+}
+const beatBins = new Uint8Array(512).fill(78);
+beatBins.fill(130, 1, 5);
+const firstBeat = analyzeSpectrumFrame(beatBins, beatState, { nowMs: 1000, sensitivity: 'medium' });
+assert.equal(firstBeat.kind, 'beat');
+const cooledBeat = analyzeSpectrumFrame(beatBins, beatState, { nowMs: 1200, sensitivity: 'medium' });
+assert.equal(cooledBeat.kind, null);
+
+const dropBins = new Uint8Array(512).fill(95);
+dropBins.fill(240, 1, 8);
+const bigDrop = analyzeSpectrumFrame(dropBins, beatState, { nowMs: 3000, sensitivity: 'medium' });
+assert.equal(bigDrop.kind, 'drop');
+const cooledDrop = analyzeSpectrumFrame(dropBins, beatState, { nowMs: 3600, sensitivity: 'medium' });
+assert.equal(cooledDrop.kind, null);
+assert.equal(typeof BeatDetector, 'function');
 
 console.log(`CI_CHECKS_OK (${JS_FILES.length} scripts, 3 JSON files, route & config checks passed)`);

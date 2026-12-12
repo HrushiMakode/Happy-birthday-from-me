@@ -1,3 +1,4 @@
+import { BeatDetector } from '../effects/beat-detector.js';
 import { CelebrationController } from '../effects/celebration.js';
 import {
   CLIENT_AUTO_OPEN_KEY,
@@ -9,6 +10,7 @@ import {
   formatTrackTitle,
   isKnownDefaultId,
   mergeConfigWithDefaults,
+  normalizeBeatSensitivity,
   normalizeLetterHandSize,
   normalizeLetterStyle,
   normalizeSlideChangeMs,
@@ -412,6 +414,7 @@ async function init() {
     reducedMotion: prefersReducedMotion,
     balloonsEnabled: celebrationCfg.balloonsEnabled !== false,
     confettiEnabled: celebrationCfg.confettiOnPhotoChange !== false,
+    beatSyncEnabled: celebrationCfg.beatSyncEnabled !== false,
   });
 
   const hearts = new HeartsOverlayController({
@@ -431,8 +434,10 @@ async function init() {
   });
 
   let player = null;
+  let beatDetector = null;
   let syncBookMusicUI = () => {};
   let onSongTrackChanged = () => {
+    if (beatDetector) beatDetector.reset();
     celebration.popPartyPoppers();
   };
   const musicCfg = cfg.music || {};
@@ -451,11 +456,35 @@ async function init() {
         musicTitleEl.textContent = state.track
           ? `${String(state.index + 1).padStart(2, '0')} · ${state.track.title}`
           : '';
+        if (beatDetector) {
+          if (state.isPlaying) {
+            beatDetector.start();
+          } else {
+            beatDetector.stop();
+          }
+        }
         if (typeof syncBookMusicUI === 'function') {
           syncBookMusicUI(state);
         }
       },
     });
+    if (celebrationCfg.beatSyncEnabled !== false && !prefersReducedMotion) {
+      beatDetector = new BeatDetector({
+        getAnalyser: () => player.getAnalyserNode(),
+        sensitivity: normalizeBeatSensitivity(celebrationCfg.beatSensitivity),
+        enabled: true,
+        reducedMotion: prefersReducedMotion,
+        onBeat: ({ kind }) => {
+          if (memoryBook && memoryBook.isOpen) {
+            if (kind === 'drop') {
+              memoryBook.triggerDropGlitter();
+            }
+            return;
+          }
+          celebration.triggerBeatReaction(kind);
+        },
+      });
+    }
     btnMusicToggle.addEventListener('click', () => player.toggle());
     btnMusicNext.addEventListener('click', () => player.next(true));
   }
@@ -645,6 +674,7 @@ async function init() {
   }
 
   onSongTrackChanged = () => {
+    if (beatDetector) beatDetector.reset();
     if (memoryBook && memoryBook.isOpen) return;
     celebration.popPartyPoppers();
   };

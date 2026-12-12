@@ -670,6 +670,26 @@ export class MemoryBookController {
     }
   }
 
+  triggerDropGlitter() {
+    if (!this.isOpen || this.reducedMotion || !this.glitterBurst || !this.pageHostEl) return;
+    const mb = (this.config && this.config.memoryBook) || {};
+    const configured = Number.isFinite(Number(mb.glitterParticles))
+      ? Number(mb.glitterParticles)
+      : 1800;
+    if (configured <= 0) return;
+
+    const card =
+      this.pageHostEl.querySelector('.mb-book-card:not(.mb-book-card--leaving)') ||
+      this.pageHostEl;
+    const rect = card.getBoundingClientRect();
+    const dropCount = Math.min(420, Math.max(120, Math.round(configured * 0.22)));
+    this.glitterBurst.burstFromRect(rect, {
+      direction: 'next',
+      page: this.pages[this.activeIndex] || null,
+      particleCount: dropCount,
+    });
+  }
+
   close() {
     if (!this.overlayEl || !this.isOpen) return;
     this.isOpen = false;

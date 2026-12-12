@@ -300,6 +300,11 @@
               </label>
 
               <label class="toggle-field">
+                <input id="opt-beat-sync" type="checkbox" />
+                <span>Sync balloons &amp; poppers to song beats</span>
+              </label>
+
+              <label class="toggle-field">
                 <input id="opt-hearts" type="checkbox" />
                 <span>Cute falling hearts over portrait</span>
               </label>
@@ -329,6 +334,15 @@
               <label class="field">
                 <span class="field-label">Song Clip Length (sec, 0 = full)</span>
                 <input id="opt-music-clip" class="input" type="number" min="0" max="600" step="1" />
+              </label>
+
+              <label class="field">
+                <span class="field-label">Beat Sync Sensitivity</span>
+                <select id="opt-beat-sensitivity" class="input">
+                  <option value="low">Low (Strong Drops)</option>
+                  <option value="medium">Medium (Balanced)</option>
+                  <option value="high">High (Energetic)</option>
+                </select>
               </label>
 
               <label class="field">

@@ -10,6 +10,7 @@ import {
   isAuthorizedEditorEmail,
   isValidConfigId,
   mergeConfigWithDefaults,
+  normalizeBeatSensitivity,
   normalizeBookPageMs,
   normalizeFairyCount,
   normalizeFairySpeed,
@@ -119,6 +120,8 @@ const optMusicStart = document.getElementById('opt-music-start');
 const optMusicClip = document.getElementById('opt-music-clip');
 const optBalloons = document.getElementById('opt-balloons');
 const optConfetti = document.getElementById('opt-confetti');
+const optBeatSync = document.getElementById('opt-beat-sync');
+const optBeatSensitivity = document.getElementById('opt-beat-sensitivity');
 const optHearts = document.getElementById('opt-hearts');
 const optPandasEnabled = document.getElementById('opt-pandas-enabled');
 const optPandasPreset = document.getElementById('opt-pandas-preset');
@@ -763,6 +766,10 @@ function populateForm() {
   optMusicClip.value = music.clipDurationSec ?? 10;
   optBalloons.checked = celebration.balloonsEnabled !== false;
   optConfetti.checked = celebration.confettiOnPhotoChange !== false;
+  if (optBeatSync) optBeatSync.checked = celebration.beatSyncEnabled !== false;
+  if (optBeatSensitivity) {
+    optBeatSensitivity.value = normalizeBeatSensitivity(celebration.beatSensitivity);
+  }
   optHearts.checked = celebration.heartsEnabled !== false;
 
   optPandasEnabled.checked = pandas.enabled !== false;
@@ -864,6 +871,10 @@ function buildUpdatedConfig() {
       balloonsEnabled: optBalloons.checked,
       confettiOnPhotoChange: optConfetti.checked,
       heartsEnabled: optHearts.checked,
+      beatSyncEnabled: optBeatSync ? optBeatSync.checked : true,
+      beatSensitivity: optBeatSensitivity
+        ? normalizeBeatSensitivity(optBeatSensitivity.value)
+        : 'medium',
     },
     pandas: {
       ...(stateConfig.pandas || {}),
